@@ -2,7 +2,8 @@ import {
   addDoc, collection, collectionGroup, deleteDoc, doc, getDocs, getDoc, limit, onSnapshot,
   orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch
 } from "firebase/firestore";
-import { db } from "./firebase.js";
+import { deleteObject, getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
+import { db, storage } from "./firebase.js";
 import { formatBusinessId, highestBusinessIdSequence } from "./business-ids.js";
 import { getAuthenticatedPlannerUser, signOutUser, updatePlannerProfile } from "./auth.js";
 import { validateTaskBreakdownPatch, wouldCreateDependencyCycle } from "./task-breakdown.js";
@@ -38,6 +39,8 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       feature: "all",
       assignee: "all",
       status: "all",
+      priority: "all",
+      quick: new Set(),
       search: ""
     },
     sortBy: "default",
@@ -55,6 +58,8 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     unsubscribeTasks: null,
     unsubscribeTaskUpdatesFeed: null,
     unsubscribeViewedTaskUpdates: null,
+    unsubscribeViewedTaskAttachments: null,
+    updatesFilterMode: "all",
     taskUpdates: [],
     taskUpdatesFallbackProjectId: null,
     unsubscribeStories: null,
@@ -1046,6 +1051,38 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
         });
       });
     });
+    document.querySelectorAll(".quick-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const key = chip.dataset.quickFilter;
+        if (!key) return;
+        if (appState.filters.quick.has(key)) appState.filters.quick.delete(key);
+        else appState.filters.quick.add(key);
+        const active = appState.filters.quick.has(key);
+        chip.classList.toggle("is-active", active);
+        chip.setAttribute("aria-pressed", String(active));
+        applyFiltersAndRender();
+      });
+    });
+    document.getElementById("priorityFilter")?.addEventListener("change", (event) => {
+      appState.filters.priority = event.target.value || "all";
+      applyFiltersAndRender();
+    });
+    document.getElementById("commandPaletteBtn")?.addEventListener("click", openCommandPalette);
+    document.getElementById("closeCommandPalette")?.addEventListener("click", closeCommandPalette);
+    document.getElementById("commandPaletteModal")?.addEventListener("click", (event) => {
+      if (event.target.id === "commandPaletteModal") closeCommandPalette();
+    });
+    document.getElementById("commandPaletteInput")?.addEventListener("input", (event) => {
+      renderCommandPaletteResults(event.target.value);
+    });
+    document.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        openCommandPalette();
+      } else if (event.key === "Escape") {
+        closeCommandPalette();
+      }
+    });
     loadPreferences();
     setSidebarCollapsed(appState.sidebarCollapsed, false);
     bindEvents();
@@ -1787,12 +1824,20 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     appState.filters.feature = "all";
     appState.filters.assignee = "all";
     appState.filters.status = "all";
+    appState.filters.priority = "all";
+    appState.filters.quick = new Set();
     appState.filters.search = "";
     if (els.piFilter) els.piFilter.value = "all";
     if (els.sprintFilter) els.sprintFilter.value = "all";
     if (els.featureFilter) els.featureFilter.value = "all";
     if (els.assigneeFilter) els.assigneeFilter.value = "all";
     if (els.statusFilter) els.statusFilter.value = "all";
+    const priorityFilterEl = document.getElementById("priorityFilter");
+    if (priorityFilterEl) priorityFilterEl.value = "all";
+    document.querySelectorAll(".quick-chip").forEach((chip) => {
+      chip.classList.remove("is-active");
+      chip.setAttribute("aria-pressed", "false");
+    });
     if (els.searchInput) els.searchInput.value = "";
     const advancedFilters = document.querySelector(".advanced-filter-details");
     if (advancedFilters) advancedFilters.open = false;
@@ -1902,17 +1947,79 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     return Math.floor(parsed);
   }
 
+  function renderActiveFilterPills() {
+    const container = document.getElementById("activeFilterPills");
+    if (!container) return;
+    const pills = [];
+    if (appState.filters.pi !== "all") pills.push({ key: "pi", label: `PI: ${appState.filters.pi}` });
+    if (appState.filters.sprint !== "all") pills.push({ key: "sprint", label: `Sprint: ${appState.filters.sprint}` });
+    if (appState.filters.feature !== "all") pills.push({ key: "feature", label: `Feature: ${appState.filters.feature}` });
+    if (appState.filters.assignee !== "all") pills.push({ key: "assignee", label: `Assignee: ${appState.filters.assignee}` });
+    if (appState.filters.status !== "all") pills.push({ key: "status", label: `Status: ${appState.filters.status}` });
+    if (appState.filters.priority !== "all") pills.push({ key: "priority", label: `Priority: ${appState.filters.priority}` });
+    if (appState.filters.search) pills.push({ key: "search", label: `Search: "${appState.filters.search}"` });
+    const quickLabels = { mine: "My Tasks", overdue: "Overdue", unassigned: "Unassigned", high: "High Priority", active: "Active Only" };
+    appState.filters.quick.forEach((q) => pills.push({ key: `quick:${q}`, label: quickLabels[q] || q }));
+    if (!pills.length) {
+      container.innerHTML = "";
+      return;
+    }
+    container.innerHTML = pills.map((pill) =>
+      `<button type="button" class="active-filter-pill" data-clear-filter="${escapeHtml(pill.key)}" aria-label="Remove ${escapeHtml(pill.label)}">${escapeHtml(pill.label)} <span aria-hidden="true">×</span></button>`
+    ).join("") + '<button type="button" class="active-filter-clear" data-clear-filter="all">Clear all</button>';
+    container.querySelectorAll("[data-clear-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.clearFilter;
+        if (key === "all") { resetFilters(); return; }
+        if (key.startsWith("quick:")) {
+          const q = key.slice(6);
+          appState.filters.quick.delete(q);
+          const chip = document.querySelector(`.quick-chip[data-quick-filter="${q}"]`);
+          if (chip) { chip.classList.remove("is-active"); chip.setAttribute("aria-pressed", "false"); }
+        } else if (key === "priority") {
+          appState.filters.priority = "all";
+          const sel = document.getElementById("priorityFilter");
+          if (sel) sel.value = "all";
+        } else if (key === "search") {
+          appState.filters.search = "";
+          if (els.searchInput) els.searchInput.value = "";
+        } else {
+          appState.filters[key] = "all";
+          const elMap = { pi: els.piFilter, sprint: els.sprintFilter, feature: els.featureFilter, assignee: els.assigneeFilter, status: els.statusFilter };
+          if (elMap[key]) elMap[key].value = "all";
+        }
+        persistPreferences();
+        applyFiltersAndRender();
+      });
+    });
+  }
+
   function applyFiltersAndRender() {
+    const myUid = appState.user?.uid || "";
+    const myName = String(appState.user?.displayName || "").trim().toLowerCase();
     appState.filteredTasks = appState.allTasks.filter((task) => {
       const matchesPi = appState.filters.pi === "all" || task.pi === appState.filters.pi;
       const matchesSprint = appState.filters.sprint === "all" || task.sprint === appState.filters.sprint;
       const matchesFeature = appState.filters.feature === "all" || task.feature === appState.filters.feature;
       const matchesAssignee = appState.filters.assignee === "all" || task.assignee === appState.filters.assignee;
       const matchesStatus = appState.filters.status === "all" || task.statusKey === appState.filters.status;
+      const matchesPriority = appState.filters.priority === "all" || task.priority === appState.filters.priority;
       const matchesSearch = matchesTaskSearch(task, appState.filters.search);
-      return matchesPi && matchesSprint && matchesFeature && matchesAssignee && matchesStatus && matchesSearch;
+      if (!(matchesPi && matchesSprint && matchesFeature && matchesAssignee && matchesStatus && matchesSearch && matchesPriority)) return false;
+      for (const q of appState.filters.quick) {
+        if (q === "mine") {
+          const isMine = (myUid && task.raw?.assigneeUid === myUid) || (myName && String(task.assignee || "").trim().toLowerCase() === myName);
+          if (!isMine) return false;
+        }
+        if (q === "overdue" && !task.overdue) return false;
+        if (q === "unassigned" && task.assignee && task.assignee !== "Unassigned") return false;
+        if (q === "high" && task.priority !== "high") return false;
+        if (q === "active" && task.statusKey === "done") return false;
+      }
+      return true;
     });
 
+    renderActiveFilterPills();
     appState.listPage = 1;
     renderDashboard(appState.filteredTasks);
     renderBoard(appState.filteredTasks);
@@ -2660,6 +2767,11 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     const storyMarkup = task.story && task.story !== "-"
       ? `<p class="card-story">${escapeHtml(task.story)}</p>`
       : "";
+    const subtasks = Array.isArray(task.raw?.subtasks) ? task.raw.subtasks : [];
+    const doneSubtasks = subtasks.filter((item) => item && item.done).length;
+    const deps = Array.isArray(task.raw?.dependencies) ? task.raw.dependencies : [];
+    const subtaskBadge = subtasks.length ? `<span class="card-meta-pill" title="Subtasks complete">☑ ${doneSubtasks}/${subtasks.length}</span>` : "";
+    const depBadge = deps.length ? `<span class="card-meta-pill" title="Dependencies">🔗 ${deps.length}</span>` : "";
 
     card.innerHTML = `
       <div class="task-card-identity"><span>TASK ID</span><code>${escapeHtml(task.code || "Legacy / not assigned")}</code>${dragHandle}</div>
@@ -2673,7 +2785,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       </div>
       <div class="card-footer">
         <span class="priority-badge ${priorityClass}">${escapeHtml(priorityLabel)}</span>
-        ${overdueBadge}
+        ${overdueBadge}${subtaskBadge}${depBadge}
       </div>
     `;
 
@@ -2722,15 +2834,19 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
   async function updateTaskStatus(taskId, statusKey) {
     const task = appState.allTasks.find((item) => item.id === taskId);
     if (!task) return;
+    const nextLabel = statusDisplay(statusKey);
+    if (task.statusLabel === nextLabel) return true;
     try {
       await updateDoc(taskReference(taskId), {
-        status: statusDisplay(statusKey),
+        status: nextLabel,
         updatedAt: serverTimestamp()
       });
+      await logTaskActivity(task, `Changed status: ${task.statusLabel} → ${nextLabel}`);
+      showToast(`Moved "${task.task}" to ${nextLabel}`, "success");
       return true;
     } catch (error) {
       console.error("Could not update task status", error);
-      window.alert("Your access does not allow this task update.");
+      showToast("Your access does not allow this task update.", "error");
       return false;
     }
   }
@@ -3362,10 +3478,115 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     els.accountMenuBtn.setAttribute("aria-expanded", "false");
   }
 
+  function showToast(message, type = "info") {
+    const container = document.getElementById("toastContainer");
+    if (!container || !message) return;
+    const toast = document.createElement("div");
+    toast.className = `toast-item toast-${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.classList.add("is-leaving");
+      setTimeout(() => toast.remove(), 220);
+    }, 3200);
+  }
+
+  function formatRichText(value) {
+    const escaped = escapeHtml(String(value || ""));
+    return escaped
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/\n/g, "<br>");
+  }
+
+  function openCommandPalette() {
+    const modal = document.getElementById("commandPaletteModal");
+    const input = document.getElementById("commandPaletteInput");
+    if (!modal || !input) return;
+    modal.classList.add("is-open");
+    modal.setAttribute("aria-hidden", "false");
+    input.value = "";
+    renderCommandPaletteResults("");
+    setTimeout(() => input.focus(), 20);
+  }
+
+  function closeCommandPalette() {
+    const modal = document.getElementById("commandPaletteModal");
+    if (!modal) return;
+    modal.classList.remove("is-open");
+    modal.setAttribute("aria-hidden", "true");
+  }
+
+  function renderCommandPaletteResults(rawQuery) {
+    const container = document.getElementById("commandPaletteResults");
+    if (!container) return;
+    const q = String(rawQuery || "").trim().toLowerCase();
+    const views = [
+      { label: "Overview", hint: "View", action: () => setActiveView("dashboard") },
+      { label: "Board", hint: "View", action: () => setActiveView("board") },
+      { label: "Work Items", hint: "View", action: () => setActiveView("list") },
+      { label: "User Stories", hint: "View", action: () => setActiveView("stories") },
+      { label: "Sprint Planning", hint: "View", action: () => setActiveView("sprintPlanning") },
+      { label: "Program Increments (PIs)", hint: "View", action: () => setActiveView("pis") },
+      { label: "Features", hint: "View", action: () => setActiveView("features") },
+      { label: "Reports", hint: "View", action: () => setActiveView("insights") },
+      { label: "New Task", hint: "Action", action: () => openTaskEditor(null) },
+      { label: "Clear All Filters", hint: "Action", action: () => resetFilters() }
+    ];
+    const matchedViews = views.filter((item) => !q || item.label.toLowerCase().includes(q));
+    const matchedTasks = appState.allTasks
+      .filter((t) => !t.archived && (!q || t.task.toLowerCase().includes(q) || String(t.code || "").toLowerCase().includes(q) || String(t.assignee || "").toLowerCase().includes(q)))
+      .slice(0, 8);
+    const items = [
+      ...matchedTasks.map((t) => ({
+        title: t.task,
+        meta: `${t.code || "Task"} · ${t.statusLabel} · ${t.assignee}`,
+        badge: "Task",
+        run: () => openTaskModal(t)
+      })),
+      ...matchedViews.slice(0, 6).map((v) => ({
+        title: v.label,
+        meta: v.hint,
+        badge: v.hint,
+        run: v.action
+      }))
+    ];
+    if (!items.length) {
+      container.innerHTML = '<p class="command-palette-empty">No matching tasks, views, or actions.</p>';
+      return;
+    }
+    container.innerHTML = items.map((item, idx) => `
+      <button type="button" class="command-result-item" data-cmd-idx="${idx}" role="option">
+        <div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.meta)}</small></div>
+        <span class="command-result-badge">${escapeHtml(item.badge)}</span>
+      </button>
+    `).join("");
+    container.querySelectorAll("[data-cmd-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const chosen = items[Number(btn.dataset.cmdIdx)];
+        closeCommandPalette();
+        chosen?.run();
+      });
+    });
+  }
+
+  function taskAttachmentCollection(taskId) {
+    return collection(taskReference(taskId), "attachments");
+  }
+
+  function formatFileSize(bytes) {
+    const size = Number(bytes) || 0;
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
   function openTaskModal(task) {
     appState.viewedTaskId = task.id;
     const formattedDueDate = task.dueDate ? formatDisplayDate(task.dueDate) : "—";
     const formattedStartDate = task.startDate ? formatDisplayDate(task.startDate) : "—";
+    const canEdit = planningCanEdit() || (appState.activeProjectId === "default" && task.raw.createdBy === appState.user?.uid);
 
     els.modalTitle.textContent = task.task;
     const modalSubtitle = els.modal.querySelector(".task-detail-header p");
@@ -3378,19 +3599,36 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
         ${modalRow("Sprint", task.sprint)}
         ${modalRow("Feature", task.feature)}
         ${modalRow("User story", task.story)}
-        ${modalRow("Assignee", task.assignee)}
-        ${modalRow("Priority", task.priorityText)}
-        ${modalRow("Story points", String(task.storyPoints))}
+        <article class="task-detail-field"><span>Assignee</span>${canEdit ? `<select id="inlineAssigneeSelect" class="inline-detail-select" aria-label="Change assignee"><option value="">Unassigned</option></select>` : `<strong>${escapeHtml(task.assignee)}</strong>`}</article>
+        <article class="task-detail-field"><span>Priority</span>${canEdit ? `<select id="inlinePrioritySelect" class="inline-detail-select" aria-label="Change priority"><option value="">No Priority</option><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option></select>` : `<strong>${escapeHtml(task.priorityText)}</strong>`}</article>
+        ${modalRow("Story points", formatPointsLabel(task.storyPoints))}
         ${modalRow("Schedule", `${formattedStartDate} → ${formattedDueDate}`)}
       </section>
-      <section class="task-detail-description"><h3>User story description</h3><p>${escapeHtml(task.raw.userStoryDescription || "No user story description added.")}</p></section>
-      <section class="task-detail-description"><h3>Task description</h3><p>${escapeHtml(task.description || "No description added.")}</p></section>
+      <section class="task-detail-description"><h3>User story description</h3><p>${formatRichText(task.raw.userStoryDescription || "No user story description added.")}</p></section>
+      <section class="task-detail-description"><h3>Task description</h3><p>${formatRichText(task.description || "No description added.")}</p></section>
+      <section class="task-attachments" aria-label="File attachments">
+        <div class="attachments-heading">
+          <div><h3>Attachments</h3><p>Specs, screenshots, or documents (max 10 MB)</p></div>
+          ${canEdit ? `<label class="attach-file-btn">+ Attach file<input id="taskAttachmentInput" type="file" hidden></label>` : ""}
+        </div>
+        <p id="taskAttachmentError" class="form-error" role="alert"></p>
+        <div id="taskAttachmentsList" class="attachments-list"><p class="task-updates-loading">Loading attachments…</p></div>
+      </section>
       ${renderTaskBreakdown(task)}
       ${renderAcceptanceCriteria(task)}
       ${renderStoryLifecycle(task)}
     `;
     els.taskUpdatesPanel.innerHTML = renderTaskUpdates(task);
 
+    if (canEdit) {
+      bindInlineTaskDetailControls(task);
+      document.getElementById("taskAttachmentInput")?.addEventListener("change", (event) => {
+        const file = event.target.files?.[0];
+        if (file) uploadTaskAttachment(task, file);
+        event.target.value = "";
+      });
+    }
+    loadTaskAttachmentsForViewedTask(task);
     bindTaskBreakdownActions(task);
     bindAcceptanceCriteriaActions(task);
     bindStoryLifecycleActions(task);
@@ -3408,11 +3646,192 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     els.deleteTaskBtn.classList.toggle("is-hidden", isDefault && !isCreator);
   }
 
+  async function bindInlineTaskDetailControls(task) {
+    const prioritySelect = document.getElementById("inlinePrioritySelect");
+    const assigneeSelect = document.getElementById("inlineAssigneeSelect");
+    if (prioritySelect) {
+      prioritySelect.value = task.raw.priority || "";
+      prioritySelect.addEventListener("change", async () => {
+        const nextPriority = prioritySelect.value;
+        try {
+          await updateDoc(taskReference(task.id), { priority: nextPriority, updatedAt: serverTimestamp() });
+          await logTaskActivity(task, `Changed priority: ${task.priorityText} → ${nextPriority || "No Priority"}`);
+          showToast(`Priority updated to ${nextPriority || "No Priority"}`, "success");
+        } catch (err) {
+          console.error("Could not update priority", err);
+          showToast("Could not update priority.", "error");
+        }
+      });
+    }
+    if (assigneeSelect) {
+      try {
+        const members = await fetchAssignableMembers();
+        members.forEach((m) => {
+          const opt = document.createElement("option");
+          opt.value = m.uid;
+          opt.textContent = m.uid === appState.user?.uid ? `${m.displayName} (you)` : m.displayName;
+          opt.dataset.displayName = m.displayName;
+          assigneeSelect.appendChild(opt);
+        });
+        assigneeSelect.value = task.raw.assigneeUid || "";
+      } catch (_) {}
+      assigneeSelect.addEventListener("change", async () => {
+        const uid = assigneeSelect.value;
+        const opt = assigneeSelect.options[assigneeSelect.selectedIndex];
+        const name = uid ? String(opt?.dataset.displayName || opt?.textContent || "").replace(/ \(you\)$/, "").trim() : "";
+        try {
+          await updateDoc(taskReference(task.id), { assigneeUid: uid, assignee: name, updatedAt: serverTimestamp() });
+          await logTaskActivity(task, `Changed assignee: ${task.assignee || "Unassigned"} → ${name || "Unassigned"}`);
+          showToast(`Assigned to ${name || "Unassigned"}`, "success");
+        } catch (err) {
+          console.error("Could not update assignee", err);
+          showToast("Could not update assignee.", "error");
+        }
+      });
+    }
+  }
+
+  function loadTaskAttachmentsForViewedTask(task) {
+    if (appState.unsubscribeViewedTaskAttachments) appState.unsubscribeViewedTaskAttachments();
+    const q = query(
+      taskAttachmentCollection(task.id),
+      where("projectId", "==", appState.activeProjectId),
+      orderBy("createdAt", "desc"),
+      limit(30)
+    );
+    appState.unsubscribeViewedTaskAttachments = onSnapshot(q, (snapshot) => {
+      const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      renderTaskAttachmentsList(task, items);
+    }, (err) => {
+      console.error("Could not load attachments", err);
+      renderTaskAttachmentsList(task, [], "Attachments unavailable (deploy rules/indexes).");
+    });
+  }
+
+  function renderTaskAttachmentsList(task, items, errorMessage = "") {
+    const container = document.getElementById("taskAttachmentsList");
+    if (!container) return;
+    if (errorMessage) {
+      container.innerHTML = `<p class="task-updates-empty">${escapeHtml(errorMessage)}</p>`;
+      return;
+    }
+    if (!items.length) {
+      container.innerHTML = '<p class="task-updates-empty">No files attached yet.</p>';
+      return;
+    }
+    const canDelete = planningCanEdit() || (appState.activeProjectId === "default" && task.raw.createdBy === appState.user?.uid);
+    container.innerHTML = items.map((item) => `
+      <div class="attachment-row">
+        <a class="attachment-link" href="${escapeHtml(item.downloadUrl)}" target="_blank" rel="noopener noreferrer">
+          <strong>${escapeHtml(item.fileName)}</strong>
+          <small>${escapeHtml(formatFileSize(item.size))} · ${escapeHtml(item.uploadedByName || "Member")}</small>
+        </a>
+        ${canDelete ? `<button type="button" class="attachment-delete-btn" data-delete-attachment="${escapeHtml(item.id)}" data-storage-path="${escapeHtml(item.storagePath)}" data-file-name="${escapeHtml(item.fileName)}" aria-label="Remove ${escapeHtml(item.fileName)}">×</button>` : ""}
+      </div>
+    `).join("");
+    container.querySelectorAll("[data-delete-attachment]").forEach((btn) => {
+      btn.addEventListener("click", () => deleteTaskAttachment(task, btn.dataset.deleteAttachment, btn.dataset.storagePath, btn.dataset.fileName));
+    });
+  }
+
+  async function uploadTaskAttachment(task, file) {
+    const errEl = document.getElementById("taskAttachmentError");
+    if (errEl) errEl.textContent = "";
+    if (!appState.user?.uid) return;
+    if (file.size > 10 * 1024 * 1024) {
+      if (errEl) errEl.textContent = "File must be 10 MB or smaller.";
+      return;
+    }
+    const safeName = `${Date.now()}_${String(file.name || "file").replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+    const path = `plannerAttachments/${appState.activeProjectId}/${task.id}/${safeName}`;
+    showToast(`Uploading ${file.name}…`, "info");
+    try {
+      const ref = storageRef(storage, path);
+      await uploadBytes(ref, file, { contentType: file.type || "application/octet-stream" });
+      const downloadUrl = await getDownloadURL(ref);
+      const uploaderName = String(appState.user.displayName || appState.user.email || "Signed-in user").slice(0, 160);
+      await addDoc(taskAttachmentCollection(task.id), {
+        taskId: task.id,
+        projectId: appState.activeProjectId,
+        fileName: String(file.name || safeName).slice(0, 200),
+        contentType: String(file.type || "application/octet-stream").slice(0, 120),
+        size: file.size,
+        storagePath: path,
+        downloadUrl,
+        uploadedBy: appState.user.uid,
+        uploadedByName: uploaderName,
+        createdAt: serverTimestamp()
+      });
+      await logTaskActivity(task, `Attached file: ${file.name}`);
+      showToast(`Attached ${file.name}`, "success");
+    } catch (err) {
+      console.error("Attachment upload failed", err);
+      const msg = err?.code === "storage/unauthorized" || err?.code === "permission-denied"
+        ? "Storage/Firestore rules must be deployed to upload attachments."
+        : "Could not upload attachment.";
+      if (errEl) errEl.textContent = msg;
+      showToast(msg, "error");
+    }
+  }
+
+  async function deleteTaskAttachment(task, attachmentId, path, fileName) {
+    try {
+      await deleteDoc(doc(taskAttachmentCollection(task.id), attachmentId));
+      if (path) {
+        try { await deleteObject(storageRef(storage, path)); } catch (_) {}
+      }
+      await logTaskActivity(task, `Removed attachment: ${fileName}`);
+      showToast(`Removed ${fileName}`, "info");
+    } catch (err) {
+      console.error("Could not remove attachment", err);
+      showToast("Could not remove attachment.", "error");
+    }
+  }
+
+  async function logTaskActivity(task, summaryText) {
+    const currentUser = appState.user;
+    if (!currentUser?.uid || !task?.id || !summaryText) return;
+    if (!canPostTaskUpdates()) return;
+    const safeTaskName = String(task.task || "Task").trim().slice(0, 160) || "Task";
+    const safeAuthorName = String(currentUser.displayName || currentUser.email || "Signed-in user").trim().slice(0, 160) || "Signed-in user";
+    const body = `[Activity] ${String(summaryText).trim()}`.slice(0, 2000);
+    try {
+      const ref = await addDoc(taskUpdateCollection(task.id), {
+        taskId: task.id,
+        projectId: appState.activeProjectId,
+        taskName: safeTaskName,
+        body,
+        authorUid: currentUser.uid,
+        authorName: safeAuthorName,
+        createdAt: serverTimestamp()
+      });
+      mergeTaskUpdatesIntoDashboard([{
+        id: ref.id,
+        taskId: task.id,
+        projectId: appState.activeProjectId,
+        taskName: safeTaskName,
+        body,
+        authorUid: currentUser.uid,
+        authorName: safeAuthorName,
+        createdAt: new Date()
+      }]);
+    } catch (err) {
+      console.warn("Could not log activity", err);
+    }
+  }
+
   function renderTaskUpdates(task) {
     const canPost = canPostTaskUpdates();
     return `
       <section class="task-updates" aria-label="Task updates and discussion">
-        <div class="task-updates-heading"><div><h3>Daily updates & discussion</h3><p>Notes are kept as a dated work log for this task.</p></div></div>
+        <div class="task-updates-heading">
+          <div><h3>Updates & activity</h3><p>Discussion notes and automatic change history.</p></div>
+          <div class="updates-filter-tabs" role="tablist" aria-label="Filter updates">
+            <button type="button" class="updates-filter-tab ${appState.updatesFilterMode === "all" ? "is-active" : ""}" data-updates-filter="all">All</button>
+            <button type="button" class="updates-filter-tab ${appState.updatesFilterMode === "comments" ? "is-active" : ""}" data-updates-filter="comments">Comments</button>
+            <button type="button" class="updates-filter-tab ${appState.updatesFilterMode === "activity" ? "is-active" : ""}" data-updates-filter="activity">Activity</button>
+          </div>
+        </div>
         ${canPost ? `<form id="taskUpdateForm" class="task-update-form">
           <label for="taskUpdateBody">Add an update</label>
           <textarea id="taskUpdateBody" name="body" rows="3" maxlength="2000" required placeholder="Share progress, a decision, blocker, or discussion note"></textarea>
@@ -3422,16 +3841,26 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       </section>`;
   }
 
+  let latestViewedUpdates = [];
+
   function bindTaskUpdateActions(task) {
     const form = document.getElementById("taskUpdateForm");
     form?.addEventListener("submit", async (event) => {
       event.preventDefault();
       await postTaskUpdate(task, form);
     });
+    document.querySelectorAll("[data-updates-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        appState.updatesFilterMode = btn.dataset.updatesFilter || "all";
+        document.querySelectorAll("[data-updates-filter]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        renderTaskUpdatesList(latestViewedUpdates);
+      });
+    });
   }
 
   function loadTaskUpdatesForViewedTask(task) {
     if (appState.unsubscribeViewedTaskUpdates) appState.unsubscribeViewedTaskUpdates();
+    latestViewedUpdates = [];
     const updatesQuery = query(
       taskUpdateCollection(task.id),
       where("projectId", "==", appState.activeProjectId),
@@ -3440,6 +3869,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     );
     appState.unsubscribeViewedTaskUpdates = onSnapshot(updatesQuery, (snapshot) => {
       const updates = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      latestViewedUpdates = updates;
       mergeTaskUpdatesIntoDashboard(updates);
       renderTaskUpdatesList(updates);
     }, (error) => {
@@ -3462,15 +3892,27 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
   function renderTaskUpdatesList(updates, errorMessage = "") {
     const container = document.getElementById("taskUpdatesList");
     if (!container) return;
-    if (errorMessage || !updates.length) {
+    const mode = appState.updatesFilterMode || "all";
+    const filtered = updates.filter((u) => {
+      const isActivity = String(u.body || "").startsWith("[Activity] ");
+      if (mode === "activity") return isActivity;
+      if (mode === "comments") return !isActivity;
+      return true;
+    });
+    if (errorMessage || !filtered.length) {
       container.innerHTML = `<p class="task-updates-empty">${escapeHtml(errorMessage || "No updates yet. Add the first work note above.")}</p>`;
       return;
     }
-    container.innerHTML = updates.map((update) => `
-      <article class="task-update-item">
-        <span class="task-update-avatar">${escapeHtml(initialsFor(update.authorName || "User"))}</span>
-        <div><header><strong>${escapeHtml(update.authorName || "Unknown user")}</strong><time>${escapeHtml(formatUpdateTime(update.createdAt))}</time></header><p>${escapeHtml(update.body || "")}</p></div>
-      </article>`).join("");
+    container.innerHTML = filtered.map((update) => {
+      const rawBody = String(update.body || "");
+      const isActivity = rawBody.startsWith("[Activity] ");
+      const displayBody = isActivity ? rawBody.slice("[Activity] ".length) : rawBody;
+      return `
+      <article class="task-update-item ${isActivity ? "is-activity-entry" : ""}">
+        <span class="task-update-avatar">${isActivity ? "⚡" : escapeHtml(initialsFor(update.authorName || "User"))}</span>
+        <div><header><strong>${escapeHtml(update.authorName || "Unknown user")}</strong>${isActivity ? '<span class="activity-pill">Activity</span>' : ""}<time>${escapeHtml(formatUpdateTime(update.createdAt))}</time></header><p>${isActivity ? escapeHtml(displayBody) : formatRichText(displayBody)}</p></div>
+      </article>`;
+    }).join("");
   }
 
   async function postTaskUpdate(task, form) {
@@ -4099,6 +4541,15 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
         } else {
           await updateDoc(taskReference(appState.editingTaskId), taskData);
         }
+        if (editingTask) {
+          const changes = [];
+          if ((editingTask.raw.assignee || "") !== (taskData.assignee || "")) changes.push(`Assignee: ${editingTask.raw.assignee || "Unassigned"} → ${taskData.assignee || "Unassigned"}`);
+          if ((editingTask.raw.priority || "") !== (taskData.priority || "")) changes.push(`Priority: ${editingTask.raw.priority || "None"} → ${taskData.priority || "None"}`);
+          if ((editingTask.raw.sprint || "") !== (taskData.sprint || "")) changes.push(`Sprint: ${editingTask.raw.sprint || "Backlog"} → ${taskData.sprint || "Backlog"}`);
+          if (Number(editingTask.raw.storyPoints || 0) !== Number(taskData.storyPoints || 0)) changes.push(`Points: ${editingTask.raw.storyPoints || 0} → ${taskData.storyPoints || 0}`);
+          if (changes.length) await logTaskActivity({ id: editingTask.id, task: taskData.task }, `Updated ${changes.join(", ")}`);
+        }
+        showToast(`Saved "${taskData.task}"`, "success");
       } else {
         const newTaskData = {
           ...taskData,
@@ -4107,19 +4558,24 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
           createdBy: currentUser.uid,
           createdAt: serverTimestamp()
         };
+        let createdTaskId = "";
         if (storyId && (matchingStoryTasks.some((item) => !item.raw.userStoryId) || shouldCreateStoryRecord)) {
           const batch = writeBatch(db);
           matchingStoryTasks.filter((item) => !item.raw.userStoryId).forEach((item) => {
             batch.update(taskReference(item.id), { userStoryId: storyId, piId: taskData.piId, pi: taskData.pi, featureId: taskData.featureId, feature: taskData.feature, updatedAt: serverTimestamp() });
           });
           const newTaskRef = doc(taskCollection());
+          createdTaskId = newTaskRef.id;
           if (shouldCreateStoryRecord) { storyRecordData.code = await allocateBusinessCode(userStoryCollection(), "story"); batch.set(userStoryReference(storyId), storyRecordData); }
           const taskCode = await allocateBusinessCode(taskCollection(), "task");
           batch.set(newTaskRef, { ...newTaskData, code: taskCode });
           await batch.commit();
         } else {
-          await createRecordWithBusinessCode(taskCollection(), "task", newTaskData);
+          const created = await createRecordWithBusinessCode(taskCollection(), "task", newTaskData);
+          createdTaskId = created?.id || "";
         }
+        if (createdTaskId) await logTaskActivity({ id: createdTaskId, task: taskData.task }, "Created task (To Do)");
+        showToast(`Created "${taskData.task}"`, "success");
       }
       closeTaskEditor();
     } catch (error) {
