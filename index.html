@@ -106,7 +106,7 @@
       <header class="topbar">
         <button id="topbarOverviewBtn" class="topbar-identity" type="button" aria-label="Open Arcflow overview"><span class="topbar-label">Portfolio view</span><strong class="topbar-product-name">Arcflow</strong><span class="topbar-tagline">Plan with clarity</span><span id="currentUserName" class="user-name topbar-user-context"></span></button>
         <label class="search-wrap" for="searchInput">
-          <span class="search-icon" aria-hidden="true">&#128269;</span>
+          <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
           <input id="searchInput" type="search" placeholder="Search tasks, stories, people..." autocomplete="off">
         </label>
 
@@ -120,7 +120,7 @@
             <button id="archiveProjectBtn" class="danger-action is-hidden" type="button">Archive Project</button>
             <button id="membersBtn" class="secondary-action is-hidden" type="button">Members</button>
             <button id="adminUsersBtn" class="secondary-action is-hidden" type="button">User Access</button>
-            <button id="newTaskBtn" class="new-task-btn" type="button" onclick="document.getElementById('taskEditorModal').classList.add('is-open'); document.getElementById('taskEditorModal').setAttribute('aria-hidden', 'false'); document.getElementById('newTaskName').focus();">+ New Task</button>
+            <button id="newTaskBtn" class="new-task-btn" type="button">+ New Task</button>
             <div class="account-menu-wrap">
               <button id="accountMenuBtn" class="account-avatar" type="button" aria-label="Open account menu" aria-expanded="false">--</button>
               <div id="accountMenu" class="account-menu is-hidden" role="menu">
@@ -162,7 +162,7 @@
           <div class="overview-card-visual" aria-hidden="true"><span class="metric-caption">WORKLOAD</span><svg viewBox="0 0 112 38" role="presentation"><path class="metric-sparkline-area" d="M2 31 L18 23 L32 26 L47 12 L62 19 L77 8 L93 14 L110 3 L110 37 L2 37 Z"/><path class="metric-sparkline" d="M2 31 L18 23 L32 26 L47 12 L62 19 L77 8 L93 14 L110 3"/></svg></div>
         </article>
         <article class="overview-card complete">
-          <div class="overview-card-copy"><p>Completion rate</p><strong id="completedPercent">0%</strong><small>Tasks marked done</small></div>
+          <div class="overview-card-copy"><p>Completion rate</p><strong id="completedPercent">0%</strong><small id="doneCountHint">0 tasks marked done</small></div>
           <div class="overview-card-visual metric-ring-wrap" aria-hidden="true"><span class="metric-caption">PROGRESS</span><div class="metric-ring"><span>✓</span></div></div>
         </article>
         <article class="overview-card active">
@@ -208,6 +208,12 @@
           </div>
         </section>
 
+        <div class="board-mobile-tabs" role="tablist" aria-label="Board columns">
+          <button type="button" class="board-mobile-tab is-active" data-board-col="todo" role="tab" aria-selected="true">To Do <span id="mobileTodoCount">0</span></button>
+          <button type="button" class="board-mobile-tab" data-board-col="inprogress" role="tab" aria-selected="false">In Progress <span id="mobileInprogressCount">0</span></button>
+          <button type="button" class="board-mobile-tab" data-board-col="done" role="tab" aria-selected="false">Done <span id="mobileDoneCount">0</span></button>
+        </div>
+
         <main class="board" aria-label="Kanban board">
           <section class="column" data-status="todo">
             <header class="column-header">
@@ -215,8 +221,7 @@
               <span class="column-count" id="todoCount">0</span>
             </header>
             <div class="task-list" id="todoList" data-status="todo"></div>
-            <button class="column-add-btn" type="button" aria-label="Add a new task to To Do"
-              onclick="document.getElementById('taskEditorModal').classList.add('is-open'); document.getElementById('taskEditorModal').setAttribute('aria-hidden','false'); document.getElementById('newTaskName').focus();">
+            <button class="column-add-btn" type="button" data-add-task-status="todo" aria-label="Add a new task to To Do">
               Add task
             </button>
           </section>
@@ -227,8 +232,7 @@
               <span class="column-count" id="inprogressCount">0</span>
             </header>
             <div class="task-list" id="inprogressList" data-status="inprogress"></div>
-            <button class="column-add-btn" type="button" aria-label="Add a new task to In Progress"
-              onclick="document.getElementById('taskEditorModal').classList.add('is-open'); document.getElementById('taskEditorModal').setAttribute('aria-hidden','false'); document.getElementById('newTaskName').focus();">
+            <button class="column-add-btn" type="button" data-add-task-status="inprogress" aria-label="Add a new task to In Progress">
               Add task
             </button>
           </section>
@@ -239,8 +243,7 @@
               <span class="column-count" id="doneCount">0</span>
             </header>
             <div class="task-list" id="doneList" data-status="done"></div>
-            <button class="column-add-btn" type="button" aria-label="Add a new task to Done"
-              onclick="document.getElementById('taskEditorModal').classList.add('is-open'); document.getElementById('taskEditorModal').setAttribute('aria-hidden','false'); document.getElementById('newTaskName').focus();">
+            <button class="column-add-btn" type="button" data-add-task-status="done" aria-label="Add a new task to Done">
               Add task
             </button>
           </section>

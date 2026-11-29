@@ -1031,7 +1031,21 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     await loadAdminStatus();
     els.currentUserName.textContent = session.user.displayName || session.user.email || "Signed-in user";
     updateAccountAvatar(els.currentUserName.textContent);
-    els.newTaskBtn.addEventListener("click", openTaskEditor);
+    els.newTaskBtn.addEventListener("click", () => openTaskEditor(null));
+    document.querySelectorAll("[data-add-task-status]").forEach((button) => {
+      button.addEventListener("click", () => openTaskEditor(null));
+    });
+    document.querySelectorAll(".board-mobile-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const col = tab.dataset.boardCol || "todo";
+        if (els.boardView) els.boardView.dataset.mobileCol = col;
+        document.querySelectorAll(".board-mobile-tab").forEach((btn) => {
+          const active = btn.dataset.boardCol === col;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-selected", String(active));
+        });
+      });
+    });
     loadPreferences();
     setSidebarCollapsed(appState.sidebarCollapsed, false);
     bindEvents();
@@ -1916,7 +1930,11 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     renderDashboardUpdates();
     els.dashboardTasks.innerHTML = "";
     if (!ordered.length) {
-      els.dashboardTasks.innerHTML = '<div class="dashboard-empty"><strong>No tasks match these filters</strong><span>Adjust the filters in the sidebar or create a task.</span></div>';
+      const noTasksInProject = appState.allTasks.length === 0;
+      els.dashboardTasks.innerHTML = noTasksInProject
+        ? '<div class="dashboard-empty"><strong>No tasks in this project yet</strong><span>Create your first task or user story to start tracking delivery.</span>' + (planningCanEdit() ? '<button type="button" class="secondary-action dashboard-empty-cta" data-empty-create-task>+ Create first task</button>' : '') + '</div>'
+        : '<div class="dashboard-empty"><strong>No tasks match these filters</strong><span>Adjust the filters in the sidebar or create a task.</span></div>';
+      els.dashboardTasks.querySelector("[data-empty-create-task]")?.addEventListener("click", () => openTaskEditor(null));
       return;
     }
     ordered.forEach((task, index) => {
@@ -2112,6 +2130,11 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       const doneCount = counts.done;
       const completion = story.tasks.length ? Math.round(doneCount / story.tasks.length * 100) : 0;
       const detailsOpen = appState.expandedStoryTaskIds.has(story.id);
+      const resolvedFeature = appState.features.find((item) => item.id === story.featureId || item.name === story.feature);
+      const resolvedPI = appState.programIncrements.find((item) => item.id === story.piId || item.name === story.pi);
+      const resolvedOwner = story.owner || appState.memberDirectory.find((member) => member.uid === story.ownerUid)?.displayName || (story.ownerUid ? "Assigned member" : "Unassigned");
+      const featureLabel = resolvedFeature ? (resolvedFeature.code ? `${resolvedFeature.code} · ${resolvedFeature.name}` : resolvedFeature.name) : (story.feature || "Unlinked");
+      const piLabel = resolvedPI ? (resolvedPI.code ? `${resolvedPI.code} · ${resolvedPI.name}` : resolvedPI.name) : (story.pi || "Unlinked");
       return `<article class="story-card story-row${story.archived ? " is-archived" : ""}${detailsOpen ? " is-expanded" : ""}">
         <div class="story-row-main">
           <div class="story-row-title"><span class="story-card-label">${story.archived ? "ARCHIVED" : "USER STORY"}</span><h3>${escapeHtml(story.title)}</h3><p class="story-description">${escapeHtml(story.description || "No description added yet.")}</p><div class="entity-id-line"><span>STORY ID</span><code>${escapeHtml(story.code || "Legacy / not assigned")}</code></div></div>
@@ -2126,7 +2149,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
           <div class="story-detail-layout">
             <div class="story-detail-column">
               <section class="story-detail-panel"><div class="story-detail-panel-title"><span class="story-detail-icon">◎</span><div><h5>Overview</h5><p>Lifecycle and delivery summary</p></div></div>
-                <div class="story-detail-stats"><div><small>Lifecycle</small><strong>${escapeHtml(story.lifecycle)}</strong></div><div><small>Owner</small><strong>${escapeHtml(story.owner || appState.memberDirectory.find((member) => member.uid === story.ownerUid)?.displayName || (story.ownerUid ? "Assigned member" : "Unassigned"))}</strong></div><div><small>Owner User ID</small><code>${escapeHtml(story.ownerUid || "—")}</code></div><div><small>Feature ID</small><code>${escapeHtml(story.featureId || "—")}</code></div><div><small>PI ID</small><code>${escapeHtml(story.piId || "—")}</code></div><div><small>Total tasks</small><strong>${story.tasks.length}</strong></div><div><small>Completed</small><strong>${counts.done} / ${story.tasks.length}</strong></div><div><small>Story points</small><strong>${storyPoints}</strong></div></div>
+                <div class="story-detail-stats"><div><small>Lifecycle</small><strong>${escapeHtml(story.lifecycle)}</strong></div><div><small>Owner</small><strong>${escapeHtml(resolvedOwner)}</strong></div><div><small>Feature</small><strong>${escapeHtml(featureLabel)}</strong></div><div><small>Program Increment</small><strong>${escapeHtml(piLabel)}</strong></div><div><small>Total tasks</small><strong>${story.tasks.length}</strong></div><div><small>Completed</small><strong>${counts.done} / ${story.tasks.length}</strong></div><div><small>Story points</small><strong>${escapeHtml(formatPointsLabel(storyPoints))}</strong></div></div>
                 <div class="story-detail-status-line"><span class="story-status-dot todo"></span>To do <strong>${counts.todo}</strong><span class="story-status-dot progress"></span>In progress <strong>${counts.inprogress}</strong><span class="story-status-dot done"></span>Done <strong>${counts.done}</strong></div>
               </section>
               <section class="story-detail-panel"><div class="story-detail-panel-title"><span class="story-detail-icon">✓</span><div><h5>Acceptance criteria</h5><p>Conditions for considering this story complete</p></div><span class="story-detail-count">${story.acceptanceCriteria.length}</span></div>
@@ -2134,7 +2157,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
               </section>
             </div>
             <section class="story-detail-panel story-linked-panel"><div class="story-detail-panel-title"><span class="story-detail-icon">☷</span><div><h5>Linked tasks</h5><p>Tasks contributing to this story's progress</p></div><span class="story-detail-count">${story.tasks.length}</span><button type="button" class="story-add-task story-detail-add" data-story-title="${escapeHtml(story.title)}" data-story-id="${escapeHtml(story.id)}" data-story-description="${escapeHtml(story.description)}" ${story.archived ? "disabled" : ""}>+ Add task</button></div>
-              ${story.tasks.length ? `<div class="story-linked-task-list">${story.tasks.map((task,index) => `<button type="button" class="story-linked-task" data-story-task="${escapeHtml(task.id)}"><span class="story-task-index">${index+1}</span><span class="story-linked-task-name">${escapeHtml(task.task)}<small>TASK ID · ${escapeHtml(task.id)} · ${Number(task.storyPoints)||0} points</small></span><span class="story-linked-status status-${escapeHtml(String(task.statusKey||"todo").toLowerCase())}">${escapeHtml(task.statusLabel)}</span><span class="story-linked-assignee" title="Task owner"><span class="story-assignee-avatar">${escapeHtml((task.assignee && task.assignee !== "Unassigned" ? task.assignee : "U").split(/\\s+/).map(part => part[0]).join("").slice(0,2).toUpperCase())}</span><span>${escapeHtml(task.assignee || "Unassigned")}</span></span><span class="story-linked-open" aria-hidden="true">›</span></button>`).join("")}</div>` : '<div class="story-detail-empty-box"><strong>No linked tasks</strong><p>Break this story into tasks to start tracking delivery.</p></div>'}
+              ${story.tasks.length ? `<div class="story-linked-task-list">${story.tasks.map((task,index) => `<button type="button" class="story-linked-task" data-story-task="${escapeHtml(task.id)}"><span class="story-task-index">${index+1}</span><span class="story-linked-task-name">${escapeHtml(task.task)}<small>${escapeHtml(task.code || "Legacy")} · ${escapeHtml(formatPointsLabel(task.storyPoints))}</small></span><span class="story-linked-status status-${escapeHtml(String(task.statusKey||"todo").toLowerCase())}">${escapeHtml(task.statusLabel)}</span><span class="story-linked-assignee" title="Task owner"><span class="story-assignee-avatar">${escapeHtml((task.assignee && task.assignee !== "Unassigned" ? task.assignee : "U").split(/\\s+/).map(part => part[0]).join("").slice(0,2).toUpperCase())}</span><span>${escapeHtml(task.assignee || "Unassigned")}</span></span><span class="story-linked-open" aria-hidden="true">›</span></button>`).join("")}</div>` : '<div class="story-detail-empty-box"><strong>No linked tasks</strong><p>Break this story into tasks to start tracking delivery.</p></div>'}
             </section>
           </div>
         </div></article>`;
@@ -2325,6 +2348,16 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     updateColumnHeader(els.todoColumn, els.todoCount, buckets.todo.length, appState.wipLimits.todo);
     updateColumnHeader(els.inprogressColumn, els.inprogressCount, buckets.inprogress.length, appState.wipLimits.inprogress);
     updateColumnHeader(els.doneColumn, els.doneCount, buckets.done.length, appState.wipLimits.done);
+
+    const mTodo = document.getElementById("mobileTodoCount");
+    const mInprog = document.getElementById("mobileInprogressCount");
+    const mDone = document.getElementById("mobileDoneCount");
+    if (mTodo) mTodo.textContent = String(buckets.todo.length);
+    if (mInprog) mInprog.textContent = String(buckets.inprogress.length);
+    if (mDone) mDone.textContent = String(buckets.done.length);
+    if (els.boardView && !els.boardView.dataset.mobileCol) {
+      els.boardView.dataset.mobileCol = "todo";
+    }
   }
 
   function renderList(tasks) {
@@ -2354,6 +2387,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       row.addEventListener("keydown", (event) => { if (event.key === "Enter") openTaskModal(task); });
       const selectCell = document.createElement("td");
       selectCell.className = "list-select-cell";
+      selectCell.dataset.label = "Select";
       const selectTask = document.createElement("input");
       selectTask.type = "checkbox";
       selectTask.checked = appState.selectedTaskIds.has(task.id);
@@ -2371,12 +2405,19 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       row.appendChild(selectCell);
       const taskCell = document.createElement("td");
       taskCell.className = "list-task-cell";
+      taskCell.dataset.label = "Task";
       const taskIcon = document.createElement("span");
       taskIcon.className = `list-task-marker status-${task.statusKey}`;
       taskIcon.setAttribute("aria-hidden", "true");
       const taskText = document.createElement("div");
       const taskName = document.createElement("strong");
       taskName.textContent = task.task;
+      if (task.code) {
+        const codePill = document.createElement("code");
+        codePill.className = "list-task-code";
+        codePill.textContent = task.code;
+        taskName.append(" ", codePill);
+      }
       taskText.appendChild(taskName);
       if (task.story && task.story !== "-") {
         const story = document.createElement("span");
@@ -2386,14 +2427,17 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       taskCell.append(taskIcon, taskText);
       row.appendChild(taskCell);
 
+      const listLabels = ["Feature", "PI", "Sprint", "Assignee"];
       [task.feature, task.pi, task.sprint, task.assignee].forEach((value, index) => {
         const cell = document.createElement("td");
         cell.textContent = value;
+        cell.dataset.label = listLabels[index];
         if (index === 1 || index === 2) cell.className = "list-compact-value";
         row.appendChild(cell);
       });
 
       const statusCell = document.createElement("td");
+      statusCell.dataset.label = "Status";
       const status = document.createElement("span");
       status.className = `list-status ${task.statusKey}`;
       status.textContent = task.statusLabel;
@@ -2401,6 +2445,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       row.appendChild(statusCell);
 
       const priorityCell = document.createElement("td");
+      priorityCell.dataset.label = "Priority";
       const priority = document.createElement("span");
       priority.className = `list-priority ${String(task.priorityText).toLowerCase().replace(/\s+/g, "-")}`;
       priority.textContent = task.priorityText;
@@ -2409,6 +2454,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
 
       const dueCell = document.createElement("td");
       dueCell.className = "list-due-date";
+      dueCell.dataset.label = "Due date";
       dueCell.textContent = task.dueDate ? formatDate(task.dueDate) : "—";
       row.appendChild(dueCell);
       els.taskTableBody.appendChild(row);
@@ -2568,7 +2614,19 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       const empty = document.createElement("div");
       empty.className = "empty-column";
       empty.setAttribute("role", "status");
-      empty.textContent = emptyLabel;
+      const label = document.createElement("span");
+      label.textContent = appState.allTasks.length === 0 && columnElement === els.todoList
+        ? "No tasks yet — create your first task to get started"
+        : emptyLabel;
+      empty.appendChild(label);
+      if (appState.allTasks.length === 0 && columnElement === els.todoList && planningCanEdit()) {
+        const cta = document.createElement("button");
+        cta.type = "button";
+        cta.className = "empty-column-cta";
+        cta.textContent = "+ Create first task";
+        cta.addEventListener("click", () => openTaskEditor(null));
+        empty.appendChild(cta);
+      }
       columnElement.appendChild(empty);
       return;
     }
@@ -2578,25 +2636,29 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
   function createTaskCard(task) {
     const card = document.createElement("article");
     card.className = `card ${task.overdue ? "overdue" : ""}`;
-    card.draggable = planningCanEdit() || appState.activeProjectId === "default";
+    const canDrag = planningCanEdit() || appState.activeProjectId === "default";
+    card.draggable = canDrag;
     card.dataset.taskId = task.id;
 
     const priorityClass = task.priority !== "none" ? task.priority : "";
     const priorityLabel = task.priority !== "none" ? task.priorityText : "No Priority";
     const overdueBadge = task.overdue ? '<span class="overdue-badge">Overdue</span>' : "";
+    const dragHandle = canDrag ? '<span class="card-drag-handle" aria-hidden="true" title="Drag to move">⋮⋮</span>' : "";
+    const storyMarkup = task.story && task.story !== "-"
+      ? `<p class="card-story">${escapeHtml(task.story)}</p>`
+      : "";
 
     card.innerHTML = `
-      <div class="task-card-identity"><span>TASK ID</span><code>${escapeHtml(task.code || "Legacy / not assigned")}</code></div>
+      <div class="task-card-identity"><span>TASK ID</span><code>${escapeHtml(task.code || "Legacy / not assigned")}</code>${dragHandle}</div>
       <h4 class="card-title">${escapeHtml(task.task)}</h4>
-      <p class="card-story">${escapeHtml(task.story)}</p>
+      ${storyMarkup}
       <div class="card-grid">
         <span><b>Feature:</b> ${escapeHtml(task.feature)}</span>
-        <span><b>Story:</b> ${escapeHtml(task.storyId)}</span>
         <span><b>Assignee:</b> ${escapeHtml(task.assignee)}</span>
         <span><b>Sprint:</b> ${escapeHtml(task.sprint)}</span>
+        <span><b>Points:</b> ${escapeHtml(formatPointsLabel(task.storyPoints))}</span>
       </div>
       <div class="card-footer">
-        <span class="status-badge ${task.statusKey}">${task.statusLabel}</span>
         <span class="priority-badge ${priorityClass}">${escapeHtml(priorityLabel)}</span>
         ${overdueBadge}
       </div>
@@ -2682,6 +2744,8 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     const completion = total === 0 ? 0 : Math.round((done / total) * 100);
     els.totalTasks.textContent = String(total);
     els.completedPercent.textContent = `${completion}%`;
+    const doneCountHint = document.getElementById("doneCountHint");
+    if (doneCountHint) doneCountHint.textContent = `${done} done · ${total} total`;
     els.inProgressCount.textContent = String(inProgress);
     els.todoStat.textContent = String(todo);
     els.progressLabel.textContent = `${completion}%`;
@@ -2945,6 +3009,8 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
   function setActiveView(view, persist = true) {
     appState.activeView = ["dashboard", "board", "list", "stories", "sprintPlanning", "pis", "features", "insights", "knowledge", "profile"].includes(view) ? view : "dashboard";
     document.documentElement.dataset.initialView = appState.activeView;
+    document.documentElement.dataset.activeView = appState.activeView;
+    if (els.appShell) els.appShell.dataset.activeView = appState.activeView;
     const dashboard = appState.activeView === "dashboard";
     const board = appState.activeView === "board", list = appState.activeView === "list", stories = appState.activeView === "stories", sprintPlanning = appState.activeView === "sprintPlanning";
     const pis = appState.activeView === "pis", features = appState.activeView === "features";
@@ -2954,6 +3020,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     els.portfolioHero?.classList.toggle("is-hidden", !dashboard);
     els.overviewStats?.classList.toggle("is-hidden", !dashboard);
     els.boardView.classList.toggle("is-hidden", !board);
+    document.querySelector(".controls-panel")?.classList.toggle("is-hidden", !board);
     els.listView.classList.toggle("is-hidden", !list);
     els.storiesView.classList.toggle("is-hidden", !stories);
     els.sprintPlanningView?.classList.toggle("is-hidden", !sprintPlanning);
@@ -3045,7 +3112,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       boardMarkup = columns.map((column) => {
       const items = sprintTasks.filter((task) => taskStatus(task) === column.key);
       return '<section class="execution-column"><header><h4>' + column.title + '</h4><span class="execution-column-count">' + items.length + '</span></header><div class="execution-column-meta">' + items.reduce((sum, task) => sum + points(task), 0) + ' story points</div>' +
-        (items.length ? items.map((task) => '<article class="execution-task"><div class="execution-task-top"><span class="planning-task-id">' + escapeHtml(task.id || "TASK") + '</span><span class="execution-task-points">' + points(task) + ' pts</span></div><h5>' + escapeHtml(task.task || task.title || "Untitled task") + '</h5><p>' + escapeHtml(task.assignee || "Unassigned") + '</p><label class="execution-status-control"><span>Move to</span><select data-execution-status="' + escapeHtml(task.id) + '"' + (canEdit ? "" : " disabled") + '>' + columns.map((option) => '<option value="' + option.key + '"' + (option.key === column.key ? " selected" : "") + '>' + option.title + '</option>').join("") + '</select></label></article>').join("") : '<div class="execution-column-empty">No tasks in this stage</div>') + '</section>';
+        (items.length ? items.map((task) => '<article class="execution-task"><div class="execution-task-top"><span class="planning-task-id">' + escapeHtml(task.code || "Legacy") + '</span><span class="execution-task-points">' + escapeHtml(formatPointsLabel(points(task))) + '</span></div><h5>' + escapeHtml(task.task || task.title || "Untitled task") + '</h5><p>' + escapeHtml(task.assignee || "Unassigned") + '</p><label class="execution-status-control"><span>Move to</span><select data-execution-status="' + escapeHtml(task.id) + '"' + (canEdit ? "" : " disabled") + '>' + columns.map((option) => '<option value="' + option.key + '"' + (option.key === column.key ? " selected" : "") + '>' + option.title + '</option>').join("") + '</select></label></article>').join("") : '<div class="execution-column-empty">No tasks in this stage</div>') + '</section>';
       }).join("");
     } catch (error) {
       console.error("Could not render sprint execution board", error);
@@ -3103,7 +3170,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       ["Story points", points(sprintTasks), "Based on available task estimates"],
       ["Completed", done, sprintTasks.length ? Math.round(done / sprintTasks.length * 100) + "% of committed tasks" : "No sprint tasks yet"],
       ["Capacity", capacity || "Not set", capacity ? (points(sprintTasks) > capacity ? "Over capacity by " + (points(sprintTasks) - capacity) + " points" : Math.max(0, capacity - points(sprintTasks)) + " points remaining") : "Capacity data is not configured"],
-      ["Sprint dates", sprintMetadata ? (sprintMetadata.startDate + " → " + sprintMetadata.endDate) : "Not set", sprintMetadata ? (String(sprintMetadata.status || "PLANNED").replaceAll("_", " ") + (sprintMetadata.goal ? " · " + sprintMetadata.goal : "")) : "Create sprint metadata below"]
+      ["Sprint dates", sprintMetadata ? (formatDisplayDate(sprintMetadata.startDate) + " → " + formatDisplayDate(sprintMetadata.endDate)) : "Not set", sprintMetadata ? (String(sprintMetadata.status || "PLANNED").replaceAll("_", " ") + (sprintMetadata.goal ? " · " + sprintMetadata.goal : "")) : "Create sprint metadata below"]
     ].map(([label, value, note], index) => index === 4
       ? '<button id="sprintDatesMetric" class="planning-metric planning-dates-metric" type="button" aria-label="Open sprint dates calendar"><span>' + escapeHtml(label) + '</span><strong>' + escapeHtml(String(value)) + '</strong><small>' + escapeHtml(note) + '</small><em>View calendar</em></button>'
       : '<article class="planning-metric"><span>' + escapeHtml(label) + '</span><strong>' + escapeHtml(String(value)) + '</strong><small>' + escapeHtml(note) + '</small></article>').join("");
@@ -3113,7 +3180,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       const currentSprint = sprintOf(task);
       const options = ['<option value="">Backlog</option>', ...sprintNames.map((name) =>
         '<option value="' + escapeHtml(name) + '"' + (name === currentSprint ? " selected" : "") + '>' + escapeHtml(name) + '</option>')].join("");
-      return '<article class="planning-task-card"><div class="planning-task-card-top"><span class="planning-task-id">' + escapeHtml(task.id || task.taskId || "TASK") + '</span><span class="planning-status">' + escapeHtml(task.statusLabel || task.status || "To Do") + '</span></div><h4>' + escapeHtml(task.task || task.title || "Untitled task") + '</h4><div class="planning-task-meta"><span>' + escapeHtml(task.assignee || "Unassigned") + '</span><span>' + escapeHtml(task.story || task.userStory || "No linked story") + '</span><span>' + escapeHtml(String(Number(task.raw?.storyPoints ?? task.raw?.points ?? task.raw?.estimate ?? task.storyPoints) || 0) + " pts") + '</span></div><label class="planning-assignment"><span>Sprint assignment</span><select data-task-sprint="' + escapeHtml(task.id) + '"' + (canEdit ? "" : " disabled") + ' aria-label="Sprint assignment for ' + escapeHtml(task.task || task.title || task.id) + '">' + options + '</select></label></article>';
+      return '<article class="planning-task-card"><div class="planning-task-card-top"><span class="planning-task-id">' + escapeHtml(task.code || "Legacy") + '</span><span class="planning-status">' + escapeHtml(task.statusLabel || task.status || "To Do") + '</span></div><h4>' + escapeHtml(task.task || task.title || "Untitled task") + '</h4><div class="planning-task-meta"><span>' + escapeHtml(task.assignee || "Unassigned") + '</span><span>' + escapeHtml(task.story || task.userStory || "No linked story") + '</span><span>' + escapeHtml(formatPointsLabel(Number(task.raw?.storyPoints ?? task.raw?.points ?? task.raw?.estimate ?? task.storyPoints) || 0)) + '</span></div><label class="planning-assignment"><span>Sprint assignment</span><select data-task-sprint="' + escapeHtml(task.id) + '"' + (canEdit ? "" : " disabled") + ' aria-label="Sprint assignment for ' + escapeHtml(task.task || task.title || task.id) + '">' + options + '</select></label></article>';
     };
     els.planningBacklogCount.textContent = String(backlog.length);
     els.planningSprintCount.textContent = String(sprintTasks.length);
@@ -3230,8 +3297,30 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     }
   }
 
+  function formatDisplayDate(value) {
+    if (!value) return "—";
+    let date = null;
+    if (value instanceof Date) {
+      date = value;
+    } else if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+      date = new Date(`${value.trim()}T12:00:00`);
+    } else if (typeof value?.toDate === "function") {
+      date = value.toDate();
+    } else {
+      date = new Date(value);
+    }
+    if (!date || Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
+
   function formatDate(date) {
-    return date.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+    return formatDisplayDate(date);
+  }
+
+  function formatPointsLabel(value) {
+    const num = Math.max(0, Number(value) || 0);
+    const formatted = Number.isInteger(num) ? String(num) : num.toFixed(1).replace(/\.0$/, "");
+    return `${formatted} ${num === 1 ? "pt" : "pts"}`;
   }
 
   function updateAccountAvatar(name) {
@@ -3261,10 +3350,14 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
 
   function openTaskModal(task) {
     appState.viewedTaskId = task.id;
-    const formattedDueDate = task.dueDate ? task.dueDate.toLocaleDateString() : "-";
-    const formattedStartDate = task.startDate ? task.startDate.toLocaleDateString() : "-";
+    const formattedDueDate = task.dueDate ? formatDisplayDate(task.dueDate) : "—";
+    const formattedStartDate = task.startDate ? formatDisplayDate(task.startDate) : "—";
 
     els.modalTitle.textContent = task.task;
+    const modalSubtitle = els.modal.querySelector(".task-detail-header p");
+    if (modalSubtitle) {
+      modalSubtitle.textContent = task.code ? `${task.code} · Task details` : "Task details";
+    }
     els.modalBody.innerHTML = `
       <section class="task-detail-grid" aria-label="Task information">
         ${modalRow("PI", task.pi)}
@@ -3659,24 +3752,25 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
   }
 
   function openTaskEditor(task = null) {
-    appState.editingTaskId = task?.id || null;
+    const editingTask = task && typeof task === "object" && typeof task.id === "string" && task.id ? task : null;
+    appState.editingTaskId = editingTask?.id || null;
     els.taskEditorForm.reset();
     delete els.taskUserStoryInput.dataset.storyId;
-    if (task) {
-      els.taskUserStoryInput.dataset.storyId = String(task.raw.userStoryId || "");
+    if (editingTask) {
+      els.taskUserStoryInput.dataset.storyId = String(editingTask.raw.userStoryId || "");
       const fields = {
-        task: task.raw.task || task.task,
-        userStory: task.raw.userStoryId || (task.raw.userStory ? `legacy:${task.raw.userStory}` : ""),
-        userStoryDescription: task.raw.userStoryDescription || "",
-        pi: task.raw.piId || appState.programIncrements.find((pi) => pi.name === task.raw.pi)?.id || "",
-        sprint: task.raw.sprintId || (() => { const matches = appState.sprints.filter((item) => item.name === String(task.raw.sprint || "").trim()); return matches.length === 1 ? matches[0].id : (task.raw.sprint ? "legacy:" + task.raw.sprint : ""); })(),
-        feature: task.raw.featureId || appState.features.find((feature) => feature.name === task.raw.feature)?.id || "",
-        assigneeUid: task.raw.assigneeUid || "",
-        storyPoints: task.raw.storyPoints ?? 0,
-        priority: task.raw.priority || "",
-        startDate: task.raw.startDate || "",
-        endDate: task.raw.endDate || "",
-        description: task.raw.description || ""
+        task: editingTask.raw.task || editingTask.task,
+        userStory: editingTask.raw.userStoryId || (editingTask.raw.userStory ? `legacy:${editingTask.raw.userStory}` : ""),
+        userStoryDescription: editingTask.raw.userStoryDescription || "",
+        pi: editingTask.raw.piId || appState.programIncrements.find((pi) => pi.name === editingTask.raw.pi)?.id || "",
+        sprint: editingTask.raw.sprintId || (() => { const matches = appState.sprints.filter((item) => item.name === String(editingTask.raw.sprint || "").trim()); return matches.length === 1 ? matches[0].id : (editingTask.raw.sprint ? "legacy:" + editingTask.raw.sprint : ""); })(),
+        feature: editingTask.raw.featureId || appState.features.find((feature) => feature.name === editingTask.raw.feature)?.id || "",
+        assigneeUid: editingTask.raw.assigneeUid || "",
+        storyPoints: editingTask.raw.storyPoints ?? 0,
+        priority: editingTask.raw.priority || "",
+        startDate: editingTask.raw.startDate || "",
+        endDate: editingTask.raw.endDate || "",
+        description: editingTask.raw.description || ""
       };
       Object.entries(fields).forEach(([name, value]) => {
         const control = els.taskEditorForm.elements.namedItem(name);
@@ -3690,16 +3784,18 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       els.saveTaskBtn.textContent = "Create Task";
     }
     refreshPlanningSelectors();
-    if (task) {
-      const pi = appState.programIncrements.find((item) => item.id === (task.raw.piId || "") || item.name === task.raw.pi);
-      const feature = appState.features.find((item) => item.id === (task.raw.featureId || "") || item.name === task.raw.feature);
+    if (editingTask) {
+      const pi = appState.programIncrements.find((item) => item.id === (editingTask.raw.piId || "") || item.name === editingTask.raw.pi);
+      const feature = appState.features.find((item) => item.id === (editingTask.raw.featureId || "") || item.name === editingTask.raw.feature);
       els.taskPIInput.value = pi?.id || "";
       onPlanningPIChange(els.taskPIInput, els.taskFeatureInput);
       els.taskFeatureInput.value = feature?.id || "";
       onTaskStoryChange();
     }
-    els.taskEditorError.textContent = "";
-    populateTaskAssignees(task).catch((error) => {
+    const canEdit = planningCanEdit();
+    els.saveTaskBtn.disabled = !canEdit;
+    els.taskEditorError.textContent = canEdit ? "" : "Your project role has read-only access and cannot create or edit tasks.";
+    populateTaskAssignees(editingTask).catch((error) => {
       console.error("Could not load task assignees", error);
       els.taskEditorError.textContent = "Could not load assignees. Check project membership permissions.";
     });
