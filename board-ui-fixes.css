@@ -1,0 +1,482 @@
+/*
+ * board-ui-fixes.css
+ * Targeted UI fixes for the Agile Board, task modal, and comment area.
+ * Applied by ui-fixer agent – 2026-11-29
+ *
+ * Covers:
+ *  1. Modal z-index / overflow fixes
+ *  2. Board column layout (equal heights, min-heights, spacing)
+ *  3. Task card design improvements
+ *  4. Empty state polish
+ *  5. Comment/update input area
+ *  6. Per-column add-task quick button
+ *  7. Responsive fixes ≥1024px and ≤768px
+ *  8. Loading skeleton states
+ */
+
+/* ─── 1. MODAL Z-INDEX / OVERFLOW ────────────────────────────────────────── */
+
+/* Ensure modals always sit above sidebar (z-1001) and account menu (z-1300) */
+.modal {
+  z-index: 1400;
+}
+
+/* Prevent body scroll-through when any modal is open */
+body.modal-open {
+  overflow: hidden;
+}
+
+/* Task editor: allow vertical scroll if form grows tall (e.g. advanced details open) */
+.modal-card.task-editor {
+  max-height: 92vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Keep header + actions pinned; only the layout body scrolls */
+.task-editor-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Task detail modal: same flex pinning */
+.modal-card.task-detail-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+}
+
+#taskModal .task-detail-layout {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* ─── 2. BOARD COLUMN LAYOUT ─────────────────────────────────────────────── */
+
+/* Desktop ≥1024px: columns stretch to equal height */
+@media (min-width: 1024px) {
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;   /* equal height columns */
+    gap: 14px;
+  }
+
+  .column {
+    display: flex;
+    flex-direction: column;
+    min-height: 520px;
+  }
+
+  /* Task list fills remaining column space */
+  .task-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    max-height: calc(100vh - 320px); /* prevent super-tall columns on dense boards */
+    padding-right: 2px;
+  }
+}
+
+/* Column header: add a subtle top colour strip per status */
+.column[data-status="todo"]      { border-top: 3px solid var(--todo); }
+.column[data-status="inprogress"] { border-top: 3px solid var(--inprogress); }
+.column[data-status="done"]       { border-top: 3px solid var(--done); }
+
+/* Column header h3: colour-coded label */
+.column[data-status="todo"]       .column-header h3 { color: var(--todo); }
+.column[data-status="inprogress"] .column-header h3 { color: var(--inprogress); }
+.column[data-status="done"]       .column-header h3 { color: var(--done); }
+
+/* Per-column "Add Task" quick button */
+.column-add-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px dashed #c5d4e8;
+  border-radius: 10px;
+  background: transparent;
+  color: #6a85a4;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: left;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.column-add-btn:hover {
+  background: #f0f6ff;
+  border-color: #96b9e8;
+  color: #1262df;
+}
+
+.column-add-btn::before {
+  content: "+";
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #6a85a4;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: background 0.18s ease;
+}
+
+.column-add-btn:hover::before {
+  background: #1262df;
+}
+
+/* ─── 3. TASK CARD DESIGN ─────────────────────────────────────────────────── */
+
+/* Consistent card padding and spacing */
+.card {
+  padding: 13px 14px 11px;
+  border-radius: 13px;
+}
+
+/* Task code identity line */
+.task-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+  opacity: 0.85;
+}
+
+/* Card title: clamp to 2 lines to keep cards uniform */
+.card-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0 0 4px;
+  font-size: 0.94rem;
+  line-height: 1.4;
+}
+
+/* Card story: single line, ellipsis */
+.card-story {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0 0 9px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Card footer: wrap nicely on narrow columns */
+.card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  align-items: center;
+}
+
+/* Avatar initials on card – used in team assignment display if added */
+.card-avatar {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #dce9ff, #e8e1ff);
+  color: #3f52d4;
+  font-size: 0.6rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+/* ─── 4. EMPTY STATE MESSAGES ─────────────────────────────────────────────── */
+
+.empty-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 140px;
+  padding: 24px 14px;
+  border: 1.5px dashed #cad5e8;
+  border-radius: 12px;
+  color: #8097b5;
+  background: #fafcff;
+  font-size: 0.84rem;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.empty-column::before {
+  content: "📋";
+  font-size: 1.6rem;
+  opacity: 0.55;
+  display: block;
+}
+
+.column[data-status="todo"]       .empty-column::before { content: "📝"; }
+.column[data-status="inprogress"] .empty-column::before { content: "⚡"; }
+.column[data-status="done"]       .empty-column::before { content: "✅"; }
+
+/* ─── 5. COMMENT / UPDATE INPUT AREA ─────────────────────────────────────── */
+
+/* Task updates panel inside the detail modal side-panel.
+   Override: the existing rule at style.css:3282 sets display:grid + gap:14px
+   which already stacks children vertically — that is correct.
+   We just ensure width is used properly and alignment is stretch. */
+#taskModal .task-detail-side {
+  align-items: stretch; /* ensure children (status editor, updates) fill width */
+  /* display:grid is already set by style.css:3282 — keep it */
+}
+
+/* Updates form textarea */
+#taskModal .task-detail-side .task-update-form textarea {
+  min-height: 80px;
+  max-height: 200px;
+  resize: vertical;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Submit row: error on left, button on right */
+#taskModal .task-detail-side .task-update-form > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Post update button: adequate tap target */
+#taskModal .task-detail-side .task-update-form button[type="submit"] {
+  min-height: 38px;
+  min-width: 120px;
+  padding: 9px 16px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Updates list: scrollable, stable height */
+#taskModal .task-detail-side .task-updates-list {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  max-height: 260px;
+}
+
+/* Mobile: comment button full-width and task detail stacks cleanly */
+@media (max-width: 820px) {
+  #taskModal .task-detail-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+  }
+  #taskModal .modal-body,
+  #taskModal .task-detail-side {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    position: static;
+    box-sizing: border-box;
+  }
+  #taskModal .modal-body {
+    order: 1;
+  }
+  #taskModal .task-detail-side {
+    order: 2;
+  }
+  #taskModal .panel-resizer {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  #taskModal .task-detail-side .task-update-form > div {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #taskModal .task-detail-side .task-update-form button[type="submit"] {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* ─── 6. RESPONSIVE BREAKPOINTS ───────────────────────────────────────────── */
+
+/* Desktop ≥1024px: board stays 3 columns, sidebar not collapsed */
+@media (min-width: 1024px) {
+  .board {
+    min-height: 480px;
+  }
+
+  .column {
+    min-height: 480px;
+  }
+}
+
+/* Mobile ≤768px: single column board, horizontal swipe removed (simpler) */
+@media (max-width: 768px) {
+  .board {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-x: visible;
+    scroll-snap-type: none;
+  }
+
+  .column {
+    min-width: 0;
+    width: 100%;
+    min-height: 180px;
+    flex-shrink: 0;
+  }
+
+  .task-list {
+    min-height: 90px;
+    max-height: none; /* let content expand naturally on mobile */
+  }
+
+  .column-add-btn {
+    padding: 10px 12px;
+    font-size: 0.85rem;
+  }
+}
+
+/* ─── 7. LOADING SKELETON STATES ─────────────────────────────────────────── */
+
+@keyframes skeleton-shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position:  400px 0; }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    #e8edf5 25%,
+    #f4f7fb 50%,
+    #e8edf5 75%
+  );
+  background-size: 800px 100%;
+  animation: skeleton-shimmer 1.4s ease infinite;
+  border-radius: 8px;
+}
+
+/* Board column skeleton card */
+.card-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+}
+
+.card-skeleton-line {
+  height: 12px;
+  border-radius: 6px;
+}
+
+.card-skeleton-line.short  { width: 48%; }
+.card-skeleton-line.medium { width: 72%; }
+.card-skeleton-line.long   { width: 100%; }
+.card-skeleton-line.wide   { width: 88%; height: 10px; }
+
+/* Task table skeleton row */
+.list-skeleton-row td {
+  padding: 14px 18px;
+  border-bottom: 1px solid #edf2f9;
+}
+
+.list-skeleton-cell {
+  height: 14px;
+  border-radius: 6px;
+}
+
+/* ─── 8. MINOR POLISH ─────────────────────────────────────────────────────── */
+
+/* Progress panel inside boardView: compact on dense screens */
+#boardView > .progress-panel {
+  padding: 12px 16px;
+}
+
+/* Board view spacing */
+#boardView {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Ensure the board grid fills width */
+.board {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Column header: flex with wrap to handle WIP counter gracefully */
+.column-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(0,0,0,0.06);
+  margin-bottom: 10px;
+}
+
+/* Column count badge: match column accent */
+.column[data-status="todo"]       .column-count { background: var(--todo-soft); color: var(--todo); }
+.column[data-status="inprogress"] .column-count { background: var(--inprogress-soft); color: var(--inprogress); }
+.column[data-status="done"]       .column-count { background: var(--done-soft); color: var(--done); }
+
+/* Task card: smooth drag opacity */
+.card[draggable="true"]:active {
+  opacity: 0.7;
+  cursor: grabbing;
+}
+
+/* Task modal close button: larger tap target */
+.modal-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 1.5rem;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.modal-close:hover {
+  background: #f2f4f8;
+  color: #1262df;
+}
+
+/* Task update item avatar: ensure initials are visible */
+.task-update-avatar {
+  flex-shrink: 0;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+/* Error message in update form */
+#taskUpdateError:not(:empty) {
+  color: var(--danger);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
