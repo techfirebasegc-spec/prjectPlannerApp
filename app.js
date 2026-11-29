@@ -1994,14 +1994,27 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
         const completed = sprintTasks.filter((task) => task.statusKey === "done").reduce((sum, task) => sum + pointsOf(task), 0);
         const ideal = labels.map((_, index) => labels.length === 1 ? 0 : Number((total - (total * index) / (labels.length - 1)).toFixed(2)));
         const remaining = Math.max(total - completed, 0);
-        // No daily history is persisted: show a transparent current snapshot, not fabricated actual history.
-        const currentSnapshot = labels.map(() => remaining);
+        const sprintRecord = appState.sprints.find((s) => s.name === activeSprint.sprint);
+        if (sprintRecord?.id) loadSprintSnapshots(sprintRecord.id);
+        const snapshots = sprintRecord?.id ? (appState.sprintSnapshots?.[sprintRecord.id] || []) : [];
+        const snapshotByDate = new Map(snapshots.map((item) => [String(item.date || ""), Math.max(0, Number(item.remainingPoints) || 0)]));
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        const hasHistory = snapshots.length > 0;
+        const actualSeries = hasHistory
+          ? dates.map((date) => {
+              const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+              if (snapshotByDate.has(iso)) return snapshotByDate.get(iso);
+              if (iso === todayIso) return remaining;
+              return null;
+            })
+          : labels.map(() => remaining);
         if (els.dashboardBurndownSubtitle) els.dashboardBurndownSubtitle.textContent = `${activeSprint.sprint} · ${formatDate(activeSprint.startDate)} – ${formatDate(activeSprint.endDate)}`;
         appState.charts.dashboardBurndown = new window.Chart(canvas, {
           type: "line",
           data: { labels, datasets: [
             { label: "Ideal Remaining", data: ideal, borderColor: "#8aa2bf", borderDash: [6, 4], tension: 0.2 },
-            { label: "Current Remaining (snapshot)", data: currentSnapshot, borderColor: "#0f5bd8", backgroundColor: "rgba(15, 91, 216, 0.08)", fill: false, tension: 0 }
+            { label: hasHistory ? "Actual Remaining" : "Current Remaining (snapshot)", data: actualSeries, borderColor: "#0f5bd8", backgroundColor: "rgba(15, 91, 216, 0.08)", fill: false, spanGaps: true, tension: 0.15 }
           ]},
           options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: "Story Points" } } } }
         });
@@ -3051,7 +3064,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
   }
 
   function recordDailySprintSnapshots() {
-    if (!appState.user || !appState.sprints.length) return;
+    if (!appState.user || !appState.sprints.length || !planningCanEdit()) return;
     const now = new Date();
     const date = [now.getFullYear(), String(now.getMonth()+1).padStart(2,"0"), String(now.getDate()).padStart(2,"0")].join("-");
     const projectId = appState.activeProjectId;
@@ -3087,6 +3100,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       if (appState.activeProjectId !== projectId) return;
       appState.sprintSnapshots[sprintId] = snapshot.docs.map((item) => ({id:item.id,...item.data()}))
         .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+      renderDashboardCharts();
       renderSprintPlanning();
       renderSprintAnalytics();
     }).catch((error) => {
