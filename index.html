@@ -18,6 +18,7 @@
   </script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="./sprint-execution.css">
+  <link rel="stylesheet" href="./board-ui-fixes.css">
 </head>
 <body>
   <a class="skip-link" href="#boardView">Skip to planner content</a>
@@ -214,6 +215,10 @@
               <span class="column-count" id="todoCount">0</span>
             </header>
             <div class="task-list" id="todoList" data-status="todo"></div>
+            <button class="column-add-btn" type="button" aria-label="Add a new task to To Do"
+              onclick="document.getElementById('taskEditorModal').classList.add('is-open'); document.getElementById('taskEditorModal').setAttribute('aria-hidden','false'); document.getElementById('newTaskName').focus();">
+              Add task
+            </button>
           </section>
 
           <section class="column" data-status="inprogress">
@@ -222,6 +227,10 @@
               <span class="column-count" id="inprogressCount">0</span>
             </header>
             <div class="task-list" id="inprogressList" data-status="inprogress"></div>
+            <button class="column-add-btn" type="button" aria-label="Add a new task to In Progress"
+              onclick="document.getElementById('taskEditorModal').classList.add('is-open'); document.getElementById('taskEditorModal').setAttribute('aria-hidden','false'); document.getElementById('newTaskName').focus();">
+              Add task
+            </button>
           </section>
 
           <section class="column" data-status="done">
@@ -230,6 +239,10 @@
               <span class="column-count" id="doneCount">0</span>
             </header>
             <div class="task-list" id="doneList" data-status="done"></div>
+            <button class="column-add-btn" type="button" aria-label="Add a new task to Done"
+              onclick="document.getElementById('taskEditorModal').classList.add('is-open'); document.getElementById('taskEditorModal').setAttribute('aria-hidden','false'); document.getElementById('newTaskName').focus();">
+              Add task
+            </button>
           </section>
         </main>
       </div>

@@ -2567,6 +2567,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     if (tasks.length === 0) {
       const empty = document.createElement("div");
       empty.className = "empty-column";
+      empty.setAttribute("role", "status");
       empty.textContent = emptyLabel;
       columnElement.appendChild(empty);
       return;
@@ -2577,7 +2578,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
   function createTaskCard(task) {
     const card = document.createElement("article");
     card.className = `card ${task.overdue ? "overdue" : ""}`;
-    card.draggable = true;
+    card.draggable = planningCanEdit() || appState.activeProjectId === "default";
     card.dataset.taskId = task.id;
 
     const priorityClass = task.priority !== "none" ? task.priority : "";
@@ -2607,6 +2608,10 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       card.style.opacity = "0.5";
     });
     card.addEventListener("dragend", () => {
+      appState.dragTaskId = null;
+      card.style.opacity = "1";
+    });
+    card.addEventListener("touchcancel", () => {
       appState.dragTaskId = null;
       card.style.opacity = "1";
     });
@@ -3286,6 +3291,9 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     loadTaskUpdatesForViewedTask(task);
     els.modal.classList.add("is-open");
     els.modal.setAttribute("aria-hidden", "false");
+    const detailLayout = els.modal.querySelector(".task-detail-layout");
+    if (detailLayout) detailLayout.scrollTop = 0;
+    els.modalBody.scrollTop = 0;
     els.taskStatusSelect.value = task.statusKey;
     const isDefault = appState.activeProjectId === "default";
     const isCreator = task.raw.createdBy === appState.user.uid;
@@ -3359,45 +3367,63 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
   }
 
   async function postTaskUpdate(task, form) {
+    if (form.dataset.posting === "true") return;
     const body = String(new FormData(form).get("body") || "").trim();
     const error = document.getElementById("taskUpdateError");
     const button = form.querySelector("button[type=submit]");
+    const currentUser = appState.user;
+    if (!currentUser?.uid) {
+      if (error) error.textContent = "Your session has expired. Please sign in again.";
+      return;
+    }
     if (!body) {
       if (error) error.textContent = "Write an update before posting.";
+      return;
+    }
+    if (body.length > 2000) {
+      if (error) error.textContent = "Update must be 2000 characters or fewer.";
       return;
     }
     if (!canPostTaskUpdates()) {
       if (error) error.textContent = "Your project role cannot post task updates.";
       return;
     }
+    const safeTaskName = String(task.task || "Task").trim().slice(0, 160) || "Task";
+    const safeAuthorName = String(currentUser.displayName || currentUser.email || "Signed-in user").trim().slice(0, 160) || "Signed-in user";
     if (error) error.textContent = "";
+    form.dataset.posting = "true";
     button.disabled = true;
     button.textContent = "Posting…";
     try {
       const updateRef = await addDoc(taskUpdateCollection(task.id), {
         taskId: task.id,
         projectId: appState.activeProjectId,
-        taskName: task.task,
+        taskName: safeTaskName,
         body,
-        authorUid: appState.user.uid,
-        authorName: appState.user.displayName || appState.user.email || "Signed-in user",
+        authorUid: currentUser.uid,
+        authorName: safeAuthorName,
         createdAt: serverTimestamp()
       });
       mergeTaskUpdatesIntoDashboard([{
         id: updateRef.id,
         taskId: task.id,
         projectId: appState.activeProjectId,
-        taskName: task.task,
+        taskName: safeTaskName,
         body,
-        authorUid: appState.user.uid,
-        authorName: appState.user.displayName || appState.user.email || "Signed-in user",
+        authorUid: currentUser.uid,
+        authorName: safeAuthorName,
         createdAt: new Date()
       }]);
       form.reset();
     } catch (postError) {
       console.error("Could not post task update", postError);
-      if (error) error.textContent = "Could not post the update. Check your project permissions and try again.";
+      if (error) {
+        error.textContent = postError?.code === "permission-denied"
+          ? "You do not have permission to post updates in this project."
+          : "Could not post the update. Check your connection and try again.";
+      }
     } finally {
+      delete form.dataset.posting;
       button.disabled = false;
       button.textContent = "Post update";
     }
@@ -3840,10 +3866,23 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
 
   async function createTask(event) {
     event.preventDefault();
+    const currentUser = appState.user;
+    if (!currentUser?.uid) {
+      els.taskEditorError.textContent = "Your session has expired. Please sign in again.";
+      return;
+    }
+    if (!planningCanEdit()) {
+      els.taskEditorError.textContent = "Your project role does not allow creating or editing tasks.";
+      return;
+    }
     const form = new FormData(els.taskEditorForm);
     const task = String(form.get("task") || "").trim();
     if (!task) {
       els.taskEditorError.textContent = "Enter a task name.";
+      return;
+    }
+    if (task.length > 160) {
+      els.taskEditorError.textContent = "Task name must be 160 characters or fewer.";
       return;
     }
 
@@ -3885,7 +3924,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
         || appState.programIncrements.find((item) => item.id === String(form.get("pi") || "").trim());
       if (storyTitle && !mappedFeature) {
         els.taskEditorError.textContent = "Map this User Story to a Feature before linking a task to it.";
-        els.taskFeatureInput.focus();
+        els.taskFeatureInput?.focus();
         return;
       }
       const assigneeSelect = els.taskEditorForm.elements.namedItem("assigneeUid");
@@ -3895,17 +3934,21 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       const assigneeName = selectedAssigneeValue.startsWith("__legacy__:")
         ? String(editingTask?.raw.assignee || "").trim()
         : (assigneeUid ? String(selectedAssigneeOption?.dataset.displayName || selectedAssigneeOption?.textContent || "").replace(/ \(you\)$/, "").trim() : "");
+      const resolvedFeatureId = mappedFeature?.id || String(form.get("feature") || "").trim();
+      const resolvedFeature = mappedFeature || appState.features.find((item) => item.id === resolvedFeatureId);
+      const resolvedPiId = resolvedFeature?.piId || mappedPI?.id || String(form.get("pi") || "").trim();
+      const resolvedPi = appState.programIncrements.find((item) => item.id === resolvedPiId) || mappedPI;
       const taskData = {
         task,
         userStory: storyTitle,
         userStoryId: storyId,
         userStoryDescription: String(form.get("userStoryDescription") || "").trim(),
-        piId: mappedPI?.id || String(form.get("pi") || "").trim(),
-        pi: mappedPI?.name || appState.programIncrements.find((item) => item.id === String(form.get("pi") || "").trim())?.name || String(editingTask?.raw.pi || ""),
+        piId: resolvedPiId,
+        pi: resolvedPi?.name || String(editingTask?.raw.pi || ""),
         sprintId: (() => { const value = String(form.get("sprint") || "").trim(); return value && !value.startsWith("legacy:") ? value : (editingTask?.raw.sprintId || ""); })(),
         sprint: (() => { const value = String(form.get("sprint") || "").trim(); const selected = appState.sprints.find((item) => item.id === value); return selected ? selected.name : (value.startsWith("legacy:") ? value.slice(7) : ""); })(),
-        featureId: mappedFeature?.id || String(form.get("feature") || "").trim(),
-        feature: mappedFeature?.name || appState.features.find((item) => item.id === String(form.get("feature") || "").trim())?.name || String(editingTask?.raw.feature || ""),
+        featureId: resolvedFeatureId,
+        feature: resolvedFeature?.name || String(editingTask?.raw.feature || ""),
         assignee: assigneeName,
         assigneeUid,
         storyPoints,
@@ -3929,7 +3972,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
         startDate: taskData.startDate,
         endDate: taskData.endDate,
         lifecycle: "Draft",
-        createdBy: appState.user.uid,
+        createdBy: currentUser.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
         archived: false
@@ -3951,7 +3994,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
           ...taskData,
           status: "To Do",
           archived: false,
-          createdBy: appState.user.uid,
+          createdBy: currentUser.uid,
           createdAt: serverTimestamp()
         };
         if (storyId && (matchingStoryTasks.some((item) => !item.raw.userStoryId) || shouldCreateStoryRecord)) {
@@ -3959,9 +4002,10 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
           matchingStoryTasks.filter((item) => !item.raw.userStoryId).forEach((item) => {
             batch.update(taskReference(item.id), { userStoryId: storyId, piId: taskData.piId, pi: taskData.pi, featureId: taskData.featureId, feature: taskData.feature, updatedAt: serverTimestamp() });
           });
+          const newTaskRef = doc(taskCollection());
           if (shouldCreateStoryRecord) { storyRecordData.code = await allocateBusinessCode(userStoryCollection(), "story"); batch.set(userStoryReference(storyId), storyRecordData); }
           const taskCode = await allocateBusinessCode(taskCollection(), "task");
-          batch.set(doc(taskCollection()), { ...newTaskData, code: taskCode });
+          batch.set(newTaskRef, { ...newTaskData, code: taskCode });
           await batch.commit();
         } else {
           await createRecordWithBusinessCode(taskCollection(), "task", newTaskData);
@@ -3970,7 +4014,9 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       closeTaskEditor();
     } catch (error) {
       console.error("Could not create task", error);
-      els.taskEditorError.textContent = "Could not create the task. Please try again.";
+      els.taskEditorError.textContent = error?.code === "permission-denied"
+        ? "You do not have permission to create or update tasks in this project."
+        : "Could not create the task. Please try again.";
     } finally {
       els.saveTaskBtn.disabled = false;
       els.saveTaskBtn.textContent = appState.editingTaskId ? "Save Changes" : "Create Task";

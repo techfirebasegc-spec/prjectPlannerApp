@@ -538,6 +538,7 @@ service cloud.firestore {
       allow update: if isVerifiedUser() && canEditProject(projectId)
         && (
           (request.resource.data.createdBy == resource.data.createdBy
+            && (!resource.data.keys().hasAll(["code"]) || request.resource.data.code == resource.data.code)
             && validTask(request.resource.data)
             && (!request.resource.data.keys().hasAll(["featureId"]) || request.resource.data.featureId == ""
               || (exists(/databases/$(database)/documents/plannerProjects/$(projectId)/features/$(request.resource.data.featureId))
@@ -555,6 +556,16 @@ service cloud.firestore {
         && validTaskUpdate(request.resource.data)
         && request.resource.data.projectId == projectId && request.resource.data.taskId == taskId;
       allow update, delete: if false;
+    }
+
+    // Collection-group queries for the dashboard task-updates feed.
+    // The query must filter by projectId so access is scoped to the default project
+    // or a named project the verified user belongs to.
+    match /{path=**}/updates/{updateId} {
+      allow get, list: if isVerifiedUser() && (
+        resource.data.projectId == "default"
+        || (resource.data.projectId is string && isProjectMember(resource.data.projectId))
+      );
     }
 
     match /{document=**} {
