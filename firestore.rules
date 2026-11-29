@@ -86,13 +86,16 @@ service cloud.firestore {
     }
 
     function validTaskAttachment(data, projectId, taskId) {
-      return data.keys().hasOnly(["taskId", "projectId", "fileName", "contentType", "size", "storagePath", "downloadUrl", "uploadedBy", "uploadedByName", "createdAt"])
+      return data.keys().hasOnly(["taskId", "projectId", "fileName", "contentType", "size", "storagePath", "downloadUrl", "driveFileId", "previewUrl", "source", "uploadedBy", "uploadedByName", "createdAt"])
         && data.taskId == taskId
         && data.projectId == projectId
         && data.fileName is string && data.fileName.size() > 0 && data.fileName.size() <= 200
         && data.contentType is string && data.contentType.size() <= 120
-        && data.size is int && data.size > 0 && data.size <= 10485760
-        && data.storagePath is string && data.storagePath.size() > 0 && data.storagePath.size() <= 500
+        && data.size is int && data.size >= 0 && data.size <= 52428800
+        && (!data.keys().hasAll(["storagePath"]) || (data.storagePath is string && data.storagePath.size() <= 500))
+        && (!data.keys().hasAll(["driveFileId"]) || (data.driveFileId is string && data.driveFileId.size() <= 200))
+        && (!data.keys().hasAll(["previewUrl"]) || (data.previewUrl is string && data.previewUrl.size() <= 2000))
+        && (!data.keys().hasAll(["source"]) || data.source in ["gdrive", "gdrive-link", "storage"])
         && data.downloadUrl is string && data.downloadUrl.size() > 0 && data.downloadUrl.size() <= 2000
         && data.uploadedBy == request.auth.uid
         && data.uploadedByName is string && data.uploadedByName.size() > 0 && data.uploadedByName.size() <= 160

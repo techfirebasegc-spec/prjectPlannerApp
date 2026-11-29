@@ -2,8 +2,8 @@ import {
   addDoc, collection, collectionGroup, deleteDoc, doc, getDocs, getDoc, limit, onSnapshot,
   orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch
 } from "firebase/firestore";
-import { deleteObject, getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
-import { db, storage } from "./firebase.js";
+import { GoogleAuthProvider, reauthenticateWithPopup, signInWithPopup } from "firebase/auth";
+import { auth, db } from "./firebase.js";
 import { formatBusinessId, highestBusinessIdSequence } from "./business-ids.js";
 import { getAuthenticatedPlannerUser, signOutUser, updatePlannerProfile } from "./auth.js";
 import { validateTaskBreakdownPatch, wouldCreateDependencyCycle } from "./task-breakdown.js";
@@ -1069,6 +1069,10 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     });
     document.getElementById("commandPaletteBtn")?.addEventListener("click", openCommandPalette);
     document.getElementById("closeCommandPalette")?.addEventListener("click", closeCommandPalette);
+    document.getElementById("closeAttachmentPreview")?.addEventListener("click", closeAttachmentPreview);
+    document.getElementById("attachmentPreviewModal")?.addEventListener("click", (event) => {
+      if (event.target.id === "attachmentPreviewModal") closeAttachmentPreview();
+    });
     document.getElementById("commandPaletteModal")?.addEventListener("click", (event) => {
       if (event.target.id === "commandPaletteModal") closeCommandPalette();
     });
@@ -3608,8 +3612,8 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       <section class="task-detail-description"><h3>Task description</h3><p>${formatRichText(task.description || "No description added.")}</p></section>
       <section class="task-attachments" aria-label="File attachments">
         <div class="attachments-heading">
-          <div><h3>Attachments</h3><p>Specs, screenshots, or documents (max 10 MB)</p></div>
-          ${canEdit ? `<label class="attach-file-btn">+ Attach file<input id="taskAttachmentInput" type="file" hidden></label>` : ""}
+          <div><h3>Attachments (Google Drive)</h3><p>Stored in your Google Drive <code>project-palnner</code> folder with inline preview</p></div>
+          ${canEdit ? `<div class="attachments-actions"><button type="button" id="attachDriveLinkBtn" class="secondary-action attach-link-btn">Paste Drive link</button><label class="attach-file-btn">+ Upload to Drive<input id="taskAttachmentInput" type="file" hidden></label></div>` : ""}
         </div>
         <p id="taskAttachmentError" class="form-error" role="alert"></p>
         <div id="taskAttachmentsList" class="attachments-list"><p class="task-updates-loading">Loading attachments…</p></div>
@@ -3627,6 +3631,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
         if (file) uploadTaskAttachment(task, file);
         event.target.value = "";
       });
+      document.getElementById("attachDriveLinkBtn")?.addEventListener("click", () => attachGoogleDriveLink(task));
     }
     loadTaskAttachmentsForViewedTask(task);
     bindTaskBreakdownActions(task);
@@ -3708,6 +3713,96 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     });
   }
 
+  let cachedDriveAccessToken = "";
+  let cachedDriveTokenExpiresAt = 0;
+
+  async function getGoogleDriveAccessToken() {
+    if (cachedDriveAccessToken && Date.now() < cachedDriveTokenExpiresAt - 60000) {
+      return cachedDriveAccessToken;
+    }
+    const provider = new GoogleAuthProvider();
+    provider.addScope("https://www.googleapis.com/auth/drive.file");
+    const currentUser = auth.currentUser;
+    const result = currentUser
+      ? await reauthenticateWithPopup(currentUser, provider)
+      : await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const token = credential?.accessToken || "";
+    if (!token) throw new Error("Google Drive access token was not returned.");
+    cachedDriveAccessToken = token;
+    cachedDriveTokenExpiresAt = Date.now() + 50 * 60 * 1000;
+    return token;
+  }
+
+  async function ensureProjectDriveFolder(token, folderName = "project-palnner") {
+    const queryStr = encodeURIComponent(`name='${folderName}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+    const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${queryStr}&fields=files(id,name)&spaces=drive`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!searchRes.ok) {
+      const errBody = await searchRes.text();
+      throw new Error(`Drive search failed (${searchRes.status}): ${errBody}`);
+    }
+    const searchJson = await searchRes.json();
+    if (searchJson.files?.length) return searchJson.files[0].id;
+    const createRes = await fetch("https://www.googleapis.com/drive/v3/files?fields=id", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ name: folderName, mimeType: "application/vnd.google-apps.folder" })
+    });
+    if (!createRes.ok) throw new Error(`Could not create Drive folder (${createRes.status})`);
+    const created = await createRes.json();
+    return created.id;
+  }
+
+  function extractDriveFileId(url) {
+    const str = String(url || "").trim();
+    const patterns = [
+      /\/file\/d\/([a-zA-Z0-9_-]+)/,
+      /\/document\/d\/([a-zA-Z0-9_-]+)/,
+      /\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/,
+      /\/presentation\/d\/([a-zA-Z0-9_-]+)/,
+      /[?&]id=([a-zA-Z0-9_-]+)/
+    ];
+    for (const pattern of patterns) {
+      const match = str.match(pattern);
+      if (match?.[1]) return match[1];
+    }
+    return "";
+  }
+
+  function closeAttachmentPreview() {
+    const modal = document.getElementById("attachmentPreviewModal");
+    const body = document.getElementById("attachmentPreviewBody");
+    if (body) body.innerHTML = "";
+    if (!modal) return;
+    modal.classList.remove("is-open");
+    modal.setAttribute("aria-hidden", "true");
+  }
+
+  function openAttachmentPreview(item) {
+    const modal = document.getElementById("attachmentPreviewModal");
+    const title = document.getElementById("attachmentPreviewTitle");
+    const meta = document.getElementById("attachmentPreviewMeta");
+    const openLink = document.getElementById("attachmentPreviewOpenLink");
+    const body = document.getElementById("attachmentPreviewBody");
+    if (!modal || !body) return;
+    if (title) title.textContent = item.fileName || "Attachment Preview";
+    if (meta) meta.textContent = `${item.size ? formatFileSize(item.size) + " · " : ""}Uploaded by ${item.uploadedByName || "Member"}`;
+    if (openLink) openLink.href = item.downloadUrl || item.previewUrl || "#";
+    const fileId = item.driveFileId || extractDriveFileId(item.downloadUrl);
+    const previewSrc = item.previewUrl || (fileId ? `https://drive.google.com/file/d/${fileId}/preview` : item.downloadUrl);
+    const isImage = String(item.contentType || "").startsWith("image/") && fileId;
+    body.innerHTML = isImage
+      ? `<img class="attachment-preview-img" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1600" alt="${escapeHtml(item.fileName)}" onerror="this.outerHTML='<iframe class=\\'attachment-preview-frame\\' src=\\'${escapeHtml(previewSrc)}\\' allow=\\'autoplay\\'></iframe>'">`
+      : `<iframe class="attachment-preview-frame" src="${escapeHtml(previewSrc)}" allow="autoplay" title="${escapeHtml(item.fileName || "Attachment preview")}"></iframe>`;
+    modal.classList.add("is-open");
+    modal.setAttribute("aria-hidden", "false");
+  }
+
   function renderTaskAttachmentsList(task, items, errorMessage = "") {
     const container = document.getElementById("taskAttachmentsList");
     if (!container) return;
@@ -3720,65 +3815,146 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       return;
     }
     const canDelete = planningCanEdit() || (appState.activeProjectId === "default" && task.raw.createdBy === appState.user?.uid);
-    container.innerHTML = items.map((item) => `
+    container.innerHTML = items.map((item, idx) => `
       <div class="attachment-row">
-        <a class="attachment-link" href="${escapeHtml(item.downloadUrl)}" target="_blank" rel="noopener noreferrer">
+        <button type="button" class="attachment-link attachment-preview-trigger" data-preview-idx="${idx}">
           <strong>${escapeHtml(item.fileName)}</strong>
-          <small>${escapeHtml(formatFileSize(item.size))} · ${escapeHtml(item.uploadedByName || "Member")}</small>
-        </a>
-        ${canDelete ? `<button type="button" class="attachment-delete-btn" data-delete-attachment="${escapeHtml(item.id)}" data-storage-path="${escapeHtml(item.storagePath)}" data-file-name="${escapeHtml(item.fileName)}" aria-label="Remove ${escapeHtml(item.fileName)}">×</button>` : ""}
+          <small>${item.size ? escapeHtml(formatFileSize(item.size)) + " · " : "Google Drive · "}${escapeHtml(item.uploadedByName || "Member")}</small>
+        </button>
+        <div class="attachment-row-actions">
+          <button type="button" class="attachment-preview-btn" data-preview-idx="${idx}">Preview</button>
+          <a class="attachment-open-btn" href="${escapeHtml(item.downloadUrl)}" target="_blank" rel="noopener noreferrer" title="Open in Google Drive">↗</a>
+          ${canDelete ? `<button type="button" class="attachment-delete-btn" data-delete-attachment="${escapeHtml(item.id)}" data-drive-file-id="${escapeHtml(item.driveFileId || "")}" data-file-name="${escapeHtml(item.fileName)}" aria-label="Remove ${escapeHtml(item.fileName)}">×</button>` : ""}
+        </div>
       </div>
     `).join("");
-    container.querySelectorAll("[data-delete-attachment]").forEach((btn) => {
-      btn.addEventListener("click", () => deleteTaskAttachment(task, btn.dataset.deleteAttachment, btn.dataset.storagePath, btn.dataset.fileName));
+    container.querySelectorAll("[data-preview-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = items[Number(btn.dataset.previewIdx)];
+        if (item) openAttachmentPreview(item);
+      });
     });
+    container.querySelectorAll("[data-delete-attachment]").forEach((btn) => {
+      btn.addEventListener("click", () => deleteTaskAttachment(task, btn.dataset.deleteAttachment, btn.dataset.driveFileId, btn.dataset.fileName));
+    });
+  }
+
+  async function attachGoogleDriveLink(task) {
+    const errEl = document.getElementById("taskAttachmentError");
+    if (errEl) errEl.textContent = "";
+    if (!appState.user?.uid) return;
+    const rawUrl = window.prompt("Paste a Google Drive, Docs, Sheets, or Slides link:");
+    if (!rawUrl || !rawUrl.trim()) return;
+    const url = rawUrl.trim();
+    const driveFileId = extractDriveFileId(url);
+    if (!driveFileId) {
+      if (errEl) errEl.textContent = "Please paste a valid Google Drive or Google Docs URL.";
+      return;
+    }
+    const namePrompt = window.prompt("Display name for this attachment:", "Google Drive File");
+    const fileName = String(namePrompt || "Google Drive File").trim().slice(0, 200) || "Google Drive File";
+    const previewUrl = `https://drive.google.com/file/d/${driveFileId}/preview`;
+    const uploaderName = String(appState.user.displayName || appState.user.email || "Signed-in user").slice(0, 160);
+    try {
+      await addDoc(taskAttachmentCollection(task.id), {
+        taskId: task.id,
+        projectId: appState.activeProjectId,
+        fileName,
+        contentType: "application/vnd.google-apps.file",
+        size: 0,
+        driveFileId,
+        previewUrl,
+        downloadUrl: url,
+        source: "gdrive-link",
+        uploadedBy: appState.user.uid,
+        uploadedByName: uploaderName,
+        createdAt: serverTimestamp()
+      });
+      await logTaskActivity(task, `Attached Drive link: ${fileName}`);
+      showToast(`Attached ${fileName}`, "success");
+    } catch (err) {
+      console.error("Attach Drive link failed", err);
+      if (errEl) errEl.textContent = "Could not save attachment link.";
+    }
   }
 
   async function uploadTaskAttachment(task, file) {
     const errEl = document.getElementById("taskAttachmentError");
     if (errEl) errEl.textContent = "";
     if (!appState.user?.uid) return;
-    if (file.size > 10 * 1024 * 1024) {
-      if (errEl) errEl.textContent = "File must be 10 MB or smaller.";
+    if (file.size > 50 * 1024 * 1024) {
+      if (errEl) errEl.textContent = "File must be 50 MB or smaller.";
       return;
     }
-    const safeName = `${Date.now()}_${String(file.name || "file").replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    const path = `plannerAttachments/${appState.activeProjectId}/${task.id}/${safeName}`;
-    showToast(`Uploading ${file.name}…`, "info");
+    showToast(`Uploading ${file.name} to Google Drive…`, "info");
     try {
-      const ref = storageRef(storage, path);
-      await uploadBytes(ref, file, { contentType: file.type || "application/octet-stream" });
-      const downloadUrl = await getDownloadURL(ref);
+      const token = await getGoogleDriveAccessToken();
+      const folderId = await ensureProjectDriveFolder(token, "project-palnner");
+      const metadata = {
+        name: `${task.code || task.id}_${file.name}`,
+        parents: [folderId]
+      };
+      const form = new FormData();
+      form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+      form.append("file", file);
+      const uploadRes = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,webViewLink", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: form
+      });
+      if (!uploadRes.ok) {
+        const errText = await uploadRes.text();
+        throw new Error(`Drive upload failed (${uploadRes.status}): ${errText}`);
+      }
+      const uploaded = await uploadRes.json();
+      // Share with anyone who has link so project teammates can preview inside Arcflow
+      try {
+        await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(uploaded.id)}/permissions`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ role: "reader", type: "anyone" })
+        });
+      } catch (_) {}
+      const driveFileId = uploaded.id;
+      const previewUrl = `https://drive.google.com/file/d/${driveFileId}/preview`;
+      const downloadUrl = uploaded.webViewLink || `https://drive.google.com/file/d/${driveFileId}/view`;
       const uploaderName = String(appState.user.displayName || appState.user.email || "Signed-in user").slice(0, 160);
       await addDoc(taskAttachmentCollection(task.id), {
         taskId: task.id,
         projectId: appState.activeProjectId,
-        fileName: String(file.name || safeName).slice(0, 200),
-        contentType: String(file.type || "application/octet-stream").slice(0, 120),
+        fileName: String(file.name || "file").slice(0, 200),
+        contentType: String(file.type || uploaded.mimeType || "application/octet-stream").slice(0, 120),
         size: file.size,
-        storagePath: path,
+        driveFileId,
+        previewUrl,
         downloadUrl,
+        source: "gdrive",
         uploadedBy: appState.user.uid,
         uploadedByName: uploaderName,
         createdAt: serverTimestamp()
       });
-      await logTaskActivity(task, `Attached file: ${file.name}`);
-      showToast(`Attached ${file.name}`, "success");
+      await logTaskActivity(task, `Attached file to Google Drive: ${file.name}`);
+      showToast(`Uploaded ${file.name} to Google Drive`, "success");
     } catch (err) {
-      console.error("Attachment upload failed", err);
-      const msg = err?.code === "storage/unauthorized" || err?.code === "permission-denied"
-        ? "Storage/Firestore rules must be deployed to upload attachments."
-        : "Could not upload attachment.";
+      console.error("Google Drive upload failed", err);
+      const msg = String(err?.message || "").includes("403")
+        ? "Enable Google Drive API in Google Cloud Console for project-palnner, or use 'Paste Drive link'."
+        : "Could not upload to Google Drive. Check popup/Drive permission or use 'Paste Drive link'.";
       if (errEl) errEl.textContent = msg;
       showToast(msg, "error");
     }
   }
 
-  async function deleteTaskAttachment(task, attachmentId, path, fileName) {
+  async function deleteTaskAttachment(task, attachmentId, driveFileId, fileName) {
     try {
       await deleteDoc(doc(taskAttachmentCollection(task.id), attachmentId));
-      if (path) {
-        try { await deleteObject(storageRef(storage, path)); } catch (_) {}
+      if (driveFileId && cachedDriveAccessToken) {
+        try {
+          await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}`, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${cachedDriveAccessToken}` }
+          });
+        } catch (_) {}
       }
       await logTaskActivity(task, `Removed attachment: ${fileName}`);
       showToast(`Removed ${fileName}`, "info");

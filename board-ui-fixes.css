@@ -1181,3 +1181,104 @@ body.modal-open {
     display: none;
   }
 }
+
+
+/* Google Drive Attachments & Inline Preview Modal */
+.attachments-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.attach-link-btn {
+  padding: 5px 10px;
+  font-size: 0.76rem;
+}
+.attachment-preview-trigger {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.attachment-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.attachment-preview-btn {
+  padding: 4px 9px;
+  border: 1px solid #c9dbf5;
+  border-radius: 7px;
+  background: #edf4ff;
+  color: #1262df;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.attachment-preview-btn:hover {
+  background: #dcebff;
+}
+.attachment-open-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #d5e1f0;
+  border-radius: 7px;
+  background: #fff;
+  color: #496282;
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.attachment-preview-modal {
+  width: min(920px, calc(100vw - 24px));
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.attachment-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 56px 14px 20px;
+  border-bottom: 1px solid #e2eaf5;
+  background: #f8fbff;
+}
+.attachment-preview-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #14294a;
+}
+.attachment-preview-header p {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: #6b7f99;
+}
+.attachment-preview-body {
+  flex: 1 1 auto;
+  min-height: 420px;
+  height: 70vh;
+  background: #f1f5fa;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+}
+.attachment-preview-frame {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  border: 0;
+}
+.attachment-preview-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
