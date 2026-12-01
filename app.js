@@ -47,7 +47,6 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     listSort: { key: "default", direction: "asc" },
     selectedTaskIds: new Set(),
     activeView: "dashboard",
-    sidebarCollapsed: true,
     calendarMonth: "",
     planningSprintInitialized: false,
     wipLimits: { todo: null, inprogress: null, done: null },
@@ -117,8 +116,6 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     doneColumn: document.querySelector('.column[data-status="done"]'),
     logoutBtn: document.getElementById("logoutBtn"),
     appShell: document.querySelector(".app-shell"),
-    sidebarToggleBtn: document.getElementById("sidebarToggleBtn"),
-    mobileNavToggle: document.getElementById("mobileNavToggle"),
     topbarOverviewBtn: document.getElementById("topbarOverviewBtn"),
     currentUserName: document.getElementById("currentUserName"),
     accountMenuBtn: document.getElementById("accountMenuBtn"),
@@ -222,7 +219,6 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     sprintBurndownSummary: document.getElementById("sprintBurndownSummary"),
     sprintBurndownChart: document.getElementById("sprintBurndownChart"),
     sprintBurndownNote: document.getElementById("sprintBurndownNote"),
-    sidebarStoriesBtn: document.getElementById("sidebarStoriesBtn"),
     newStoryBtn: document.getElementById("newStoryBtn"),
     storyEditorModal: document.getElementById("storyEditorModal"),
     storyEditorForm: document.getElementById("storyEditorForm"),
@@ -1088,10 +1084,8 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       }
     });
     loadPreferences();
-    setSidebarCollapsed(appState.sidebarCollapsed, false);
     bindEvents();
     setActiveView(appState.activeView, false);
-    if (window.matchMedia("(max-width: 1100px)").matches) setSidebarCollapsed(true, false);
     loadProjects();
   }
 
@@ -1279,45 +1273,6 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     els.inprogressLimit.addEventListener("input", onWipLimitChange);
     els.doneLimit.addEventListener("input", onWipLimitChange);
     els.logoutBtn.addEventListener("click", onLogoutClick);
-    els.sidebarToggleBtn.addEventListener("click", () => setSidebarCollapsed(!els.appShell.classList.contains("sidebar-collapsed")));
-    els.mobileNavToggle?.addEventListener("click", () => {
-      const opening = !els.appShell.classList.contains("mobile-sidebar-open");
-      els.appShell.classList.toggle("mobile-sidebar-open", opening);
-      els.mobileNavToggle.setAttribute("aria-expanded", String(opening));
-      els.mobileNavToggle.setAttribute("aria-label", opening ? "Close navigation and filters" : "Open navigation and filters");
-      els.mobileNavToggle.textContent = "☰";
-    });
-    document.querySelectorAll(".sidebar a, .sidebar [data-sidebar-expand], #sidebarStoriesBtn").forEach((control) => {
-      control.addEventListener("click", () => {
-        if (window.matchMedia("(max-width: 680px)").matches) {
-          els.appShell.classList.remove("mobile-sidebar-open");
-          els.mobileNavToggle?.setAttribute("aria-expanded", "false");
-          if (els.mobileNavToggle) els.mobileNavToggle.textContent = "☰";
-        }
-      });
-    });
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && els.appShell.classList.contains("mobile-sidebar-open")) {
-        els.appShell.classList.remove("mobile-sidebar-open");
-        els.mobileNavToggle?.setAttribute("aria-expanded", "false");
-        if (els.mobileNavToggle) els.mobileNavToggle.textContent = "☰";
-      }
-    });
-    document.addEventListener("click", (event) => {
-      if (!window.matchMedia("(max-width: 1100px)").matches) return;
-      if (!els.appShell.classList.contains("mobile-sidebar-open")) return;
-      const target = event.target;
-      const sidebar = els.appShell.querySelector(":scope > .sidebar");
-      if (sidebar?.contains(target) || els.mobileNavToggle?.contains(target)) return;
-      els.appShell.classList.remove("mobile-sidebar-open");
-      els.mobileNavToggle?.setAttribute("aria-expanded", "false");
-      if (els.mobileNavToggle) els.mobileNavToggle.textContent = "☰";
-    });
-
-
-    document.querySelectorAll("[data-sidebar-expand]").forEach((button) => {
-      button.addEventListener("click", () => setSidebarCollapsed(false));
-    });
     els.accountMenuBtn.addEventListener("click", toggleAccountMenu);
     els.settingsBtn.addEventListener("click", () => {
       closeAccountMenu();
@@ -1350,7 +1305,6 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     els.knowledgeViewBtn?.addEventListener("click", () => setActiveView("knowledge"));
     els.storiesViewBtn.addEventListener("click", () => setActiveView("stories"));
     els.sprintPlanningViewBtn?.addEventListener("click", () => setActiveView("sprintPlanning"));
-    els.sidebarStoriesBtn?.addEventListener("click", () => { setActiveView("stories"); if (window.matchMedia("(max-width: 1100px)").matches) setSidebarCollapsed(true); });
     els.newStoryBtn.addEventListener("click", () => openStoryEditor());
     bindPlanningEvents();
     els.storiesGrid.classList.add("stories-grid-list");
@@ -1424,6 +1378,8 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     els.adminUsersModal?.addEventListener("click", (event) => { if (event.target === els.adminUsersModal) closeAdminUsers(); });
     els.adminInviteForm?.addEventListener("submit", createAdminInvitation);
     els.adminProjectAccessForm?.addEventListener("submit", manageProjectAccess);
+    els.adminAccessUserSelect?.addEventListener("change", renderAdminProjectRole);
+    els.adminAccessProjectSelect?.addEventListener("change", renderAdminProjectRole);
     bindResizablePanels();
   }
 
@@ -3462,15 +3418,6 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     els.accountMenuBtn.textContent = initials || "U";
   }
 
-  function setSidebarCollapsed(collapsed, shouldPersist = true) {
-    appState.sidebarCollapsed = collapsed;
-    els.appShell.classList.toggle("sidebar-collapsed", collapsed);
-    els.sidebarToggleBtn.setAttribute("aria-expanded", String(!collapsed));
-    els.sidebarToggleBtn.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
-    els.sidebarToggleBtn.textContent = collapsed ? "☰" : "×";
-    if (shouldPersist) persistPreferences();
-  }
-
   function toggleAccountMenu() {
     const opening = els.accountMenu.classList.contains("is-hidden");
     els.accountMenu.classList.toggle("is-hidden", !opening);
@@ -3612,7 +3559,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       <section class="task-detail-description"><h3>Task description</h3><p>${formatRichText(task.description || "No description added.")}</p></section>
       <section class="task-attachments" aria-label="File attachments">
         <div class="attachments-heading">
-          <div><h3>Attachments (Google Drive)</h3><p>Stored in your Google Drive <code>project-palnner</code> folder with inline preview</p></div>
+          <div><h3>Attachments (Google Drive)</h3><p>Uploaded to the shared <a href="${GOOGLE_DRIVE_UPLOAD_FOLDER_URL}" target="_blank" rel="noopener noreferrer">Google Drive folder</a> with inline preview</p></div>
           ${canEdit ? `<div class="attachments-actions"><button type="button" id="attachDriveLinkBtn" class="secondary-action attach-link-btn">Paste Drive link</button><label class="attach-file-btn">+ Upload to Drive<input id="taskAttachmentInput" type="file" hidden></label></div>` : ""}
         </div>
         <p id="taskAttachmentError" class="form-error" role="alert"></p>
@@ -3713,6 +3660,11 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     });
   }
 
+  const GOOGLE_DRIVE_UPLOAD_FOLDER_ID = "1kFvnZNAvSYEY9jBALUG5MMKnADovl3Wu";
+  const GOOGLE_DRIVE_UPLOAD_FOLDER_URL = `https://drive.google.com/drive/folders/${GOOGLE_DRIVE_UPLOAD_FOLDER_ID}`;
+  // Folder ID for files attached inside the "Post update" section (leave empty until configured).
+  const GOOGLE_DRIVE_UPDATES_FOLDER_ID = "";
+
   let cachedDriveAccessToken = "";
   let cachedDriveTokenExpiresAt = 0;
 
@@ -3721,7 +3673,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       return cachedDriveAccessToken;
     }
     const provider = new GoogleAuthProvider();
-    provider.addScope("https://www.googleapis.com/auth/drive.file");
+    provider.addScope("https://www.googleapis.com/auth/drive");
     const currentUser = auth.currentUser;
     const result = currentUser
       ? await reauthenticateWithPopup(currentUser, provider)
@@ -3732,30 +3684,6 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     cachedDriveAccessToken = token;
     cachedDriveTokenExpiresAt = Date.now() + 50 * 60 * 1000;
     return token;
-  }
-
-  async function ensureProjectDriveFolder(token, folderName = "project-palnner") {
-    const queryStr = encodeURIComponent(`name='${folderName}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-    const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${queryStr}&fields=files(id,name)&spaces=drive`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    if (!searchRes.ok) {
-      const errBody = await searchRes.text();
-      throw new Error(`Drive search failed (${searchRes.status}): ${errBody}`);
-    }
-    const searchJson = await searchRes.json();
-    if (searchJson.files?.length) return searchJson.files[0].id;
-    const createRes = await fetch("https://www.googleapis.com/drive/v3/files?fields=id", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ name: folderName, mimeType: "application/vnd.google-apps.folder" })
-    });
-    if (!createRes.ok) throw new Error(`Could not create Drive folder (${createRes.status})`);
-    const created = await createRes.json();
-    return created.id;
   }
 
   function extractDriveFileId(url) {
@@ -3878,6 +3806,59 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     }
   }
 
+  function getGoogleDriveUploadErrorMessage(err) {
+    const errMsg = String(err?.message || "");
+    if (errMsg === "FILE_TOO_LARGE") return "File must be 50 MB or smaller.";
+    if (errMsg.includes("403")) {
+      return "Enable Google Drive API or grant Drive permission for the target folder, or use 'Paste Drive link'.";
+    }
+    if (errMsg.includes("404")) {
+      return "Target Google Drive folder not found or not shared with your Google account.";
+    }
+    return "Could not upload to Google Drive. Check popup/Drive permission or use 'Paste Drive link'.";
+  }
+
+  async function uploadFileToGoogleDrive(file, { folderId = GOOGLE_DRIVE_UPLOAD_FOLDER_ID, namePrefix = "" } = {}) {
+    if (file.size > 50 * 1024 * 1024) {
+      throw new Error("FILE_TOO_LARGE");
+    }
+    const token = await getGoogleDriveAccessToken();
+    const metadata = {
+      name: namePrefix ? `${namePrefix}_${file.name}` : file.name,
+      ...(folderId ? { parents: [folderId] } : {})
+    };
+    const form = new FormData();
+    form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+    form.append("file", file);
+    const uploadRes = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,size,webViewLink", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form
+    });
+    if (!uploadRes.ok) {
+      const errText = await uploadRes.text();
+      throw new Error(`Drive upload failed (${uploadRes.status}): ${errText}`);
+    }
+    const uploaded = await uploadRes.json();
+    // Share with anyone who has link so project teammates can preview inside Arcflow
+    try {
+      await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(uploaded.id)}/permissions?supportsAllDrives=true`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "reader", type: "anyone" })
+      });
+    } catch (_) {}
+    const driveFileId = uploaded.id;
+    return {
+      fileName: String(file.name || "file").slice(0, 200),
+      contentType: String(file.type || uploaded.mimeType || "application/octet-stream").slice(0, 120),
+      size: file.size,
+      driveFileId,
+      previewUrl: `https://drive.google.com/file/d/${driveFileId}/preview`,
+      downloadUrl: uploaded.webViewLink || `https://drive.google.com/file/d/${driveFileId}/view`
+    };
+  }
+
   async function uploadTaskAttachment(task, file) {
     const errEl = document.getElementById("taskAttachmentError");
     if (errEl) errEl.textContent = "";
@@ -3888,46 +3869,20 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     }
     showToast(`Uploading ${file.name} to Google Drive…`, "info");
     try {
-      const token = await getGoogleDriveAccessToken();
-      const folderId = await ensureProjectDriveFolder(token, "project-palnner");
-      const metadata = {
-        name: `${task.code || task.id}_${file.name}`,
-        parents: [folderId]
-      };
-      const form = new FormData();
-      form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-      form.append("file", file);
-      const uploadRes = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,webViewLink", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: form
+      const uploaded = await uploadFileToGoogleDrive(file, {
+        folderId: GOOGLE_DRIVE_UPLOAD_FOLDER_ID,
+        namePrefix: task.code || task.id
       });
-      if (!uploadRes.ok) {
-        const errText = await uploadRes.text();
-        throw new Error(`Drive upload failed (${uploadRes.status}): ${errText}`);
-      }
-      const uploaded = await uploadRes.json();
-      // Share with anyone who has link so project teammates can preview inside Arcflow
-      try {
-        await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(uploaded.id)}/permissions`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ role: "reader", type: "anyone" })
-        });
-      } catch (_) {}
-      const driveFileId = uploaded.id;
-      const previewUrl = `https://drive.google.com/file/d/${driveFileId}/preview`;
-      const downloadUrl = uploaded.webViewLink || `https://drive.google.com/file/d/${driveFileId}/view`;
       const uploaderName = String(appState.user.displayName || appState.user.email || "Signed-in user").slice(0, 160);
       await addDoc(taskAttachmentCollection(task.id), {
         taskId: task.id,
         projectId: appState.activeProjectId,
-        fileName: String(file.name || "file").slice(0, 200),
-        contentType: String(file.type || uploaded.mimeType || "application/octet-stream").slice(0, 120),
-        size: file.size,
-        driveFileId,
-        previewUrl,
-        downloadUrl,
+        fileName: uploaded.fileName,
+        contentType: uploaded.contentType,
+        size: uploaded.size,
+        driveFileId: uploaded.driveFileId,
+        previewUrl: uploaded.previewUrl,
+        downloadUrl: uploaded.downloadUrl,
         source: "gdrive",
         uploadedBy: appState.user.uid,
         uploadedByName: uploaderName,
@@ -3937,9 +3892,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       showToast(`Uploaded ${file.name} to Google Drive`, "success");
     } catch (err) {
       console.error("Google Drive upload failed", err);
-      const msg = String(err?.message || "").includes("403")
-        ? "Enable Google Drive API in Google Cloud Console for project-palnner, or use 'Paste Drive link'."
-        : "Could not upload to Google Drive. Check popup/Drive permission or use 'Paste Drive link'.";
+      const msg = getGoogleDriveUploadErrorMessage(err);
       if (errEl) errEl.textContent = msg;
       showToast(msg, "error");
     }
@@ -3950,7 +3903,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       await deleteDoc(doc(taskAttachmentCollection(task.id), attachmentId));
       if (driveFileId && cachedDriveAccessToken) {
         try {
-          await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}`, {
+          await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}?supportsAllDrives=true`, {
             method: "DELETE",
             headers: { Authorization: `Bearer ${cachedDriveAccessToken}` }
           });
@@ -4010,17 +3963,89 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
         </div>
         ${canPost ? `<form id="taskUpdateForm" class="task-update-form">
           <label for="taskUpdateBody">Add an update</label>
-          <textarea id="taskUpdateBody" name="body" rows="3" maxlength="2000" required placeholder="Share progress, a decision, blocker, or discussion note"></textarea>
-          <div><p id="taskUpdateError" class="form-error" role="alert"></p><button type="submit">Post update</button></div>
+          <textarea id="taskUpdateBody" name="body" rows="3" maxlength="2000" placeholder="Share progress, a decision, blocker, or discussion note"></textarea>
+          <div id="taskUpdatePendingAttachments" class="update-pending-attachments" aria-live="polite"></div>
+          <div class="task-update-actions">
+            <label class="attach-file-btn update-attach-btn">+ Attach file<input id="taskUpdateAttachmentInput" type="file" hidden></label>
+            <button type="submit">Post update</button>
+          </div>
+          <p id="taskUpdateError" class="form-error" role="alert"></p>
         </form>` : '<p class="task-updates-readonly">Your project role can view this work log but cannot post updates.</p>'}
         <div id="taskUpdatesList" class="task-updates-list" aria-live="polite"><p class="task-updates-loading">Loading updates…</p></div>
       </section>`;
   }
 
   let latestViewedUpdates = [];
+  let pendingUpdateAttachments = [];
+
+  function renderPendingUpdateAttachments() {
+    const container = document.getElementById("taskUpdatePendingAttachments");
+    if (!container) return;
+    if (!pendingUpdateAttachments.length) {
+      container.innerHTML = "";
+      return;
+    }
+    container.innerHTML = pendingUpdateAttachments.map((att, idx) => `
+      <span class="update-attachment-chip">
+        <button type="button" class="update-attachment-chip-preview" data-preview-pending-attachment="${idx}" title="Preview ${escapeHtml(att.fileName)}">${escapeHtml(att.fileName)}</button>
+        <button type="button" class="update-attachment-chip-remove" data-remove-update-attachment="${idx}" aria-label="Remove ${escapeHtml(att.fileName)}">×</button>
+      </span>
+    `).join("");
+    container.querySelectorAll("[data-preview-pending-attachment]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const att = pendingUpdateAttachments[Number(btn.dataset.previewPendingAttachment)];
+        if (att) {
+          openAttachmentPreview({
+            ...att,
+            uploadedByName: appState.user?.displayName || appState.user?.email || "You"
+          });
+        }
+      });
+    });
+    container.querySelectorAll("[data-remove-update-attachment]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.removeUpdateAttachment);
+        if (!Number.isNaN(idx)) {
+          pendingUpdateAttachments.splice(idx, 1);
+          renderPendingUpdateAttachments();
+        }
+      });
+    });
+  }
 
   function bindTaskUpdateActions(task) {
+    pendingUpdateAttachments = [];
+    renderPendingUpdateAttachments();
     const form = document.getElementById("taskUpdateForm");
+    const attachInput = document.getElementById("taskUpdateAttachmentInput");
+    attachInput?.addEventListener("change", async (event) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file || !form) return;
+      const error = document.getElementById("taskUpdateError");
+      const attachLabel = form.querySelector(".update-attach-btn");
+      if (error) error.textContent = "";
+      form.dataset.uploadingAttachment = "true";
+      attachLabel?.classList.add("is-uploading");
+      showToast(`Uploading ${file.name} to Google Drive…`, "info");
+      try {
+        const uploaded = await uploadFileToGoogleDrive(file, {
+          folderId: GOOGLE_DRIVE_UPDATES_FOLDER_ID,
+          namePrefix: task.code || task.id
+        });
+        pendingUpdateAttachments.push(uploaded);
+        renderPendingUpdateAttachments();
+        showToast(`Attached ${uploaded.fileName}`, "success");
+      } catch (err) {
+        console.error("Update attachment upload failed", err);
+        const msg = getGoogleDriveUploadErrorMessage(err);
+        if (error) error.textContent = msg;
+        showToast(msg, "error");
+      } finally {
+        delete form.dataset.uploadingAttachment;
+        attachLabel?.classList.remove("is-uploading");
+      }
+    });
     form?.addEventListener("submit", async (event) => {
       event.preventDefault();
       await postTaskUpdate(task, form);
@@ -4065,6 +4090,32 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     renderDashboardUpdates();
   }
 
+  function parseTaskUpdateAttachments(body) {
+    const attachments = [];
+    const textLines = [];
+    String(body || "").split(/\r?\n/).forEach((line) => {
+      const match = line.match(/^Attachment \((.+?)\): (https?:\/\/[^\s]+)$/);
+      if (match) {
+        const fileName = match[1];
+        const downloadUrl = match[2];
+        const driveFileId = extractDriveFileId(downloadUrl);
+        const isImgExt = /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(fileName);
+        attachments.push({
+          fileName,
+          downloadUrl,
+          driveFileId,
+          contentType: isImgExt ? "image/*" : ""
+        });
+      } else {
+        textLines.push(line);
+      }
+    });
+    return {
+      textBody: textLines.join("\n").trim(),
+      attachments
+    };
+  }
+
   function renderTaskUpdatesList(updates, errorMessage = "") {
     const container = document.getElementById("taskUpdatesList");
     if (!container) return;
@@ -4079,21 +4130,42 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       container.innerHTML = `<p class="task-updates-empty">${escapeHtml(errorMessage || "No updates yet. Add the first work note above.")}</p>`;
       return;
     }
+    const previewItems = [];
     container.innerHTML = filtered.map((update) => {
       const rawBody = String(update.body || "");
       const isActivity = rawBody.startsWith("[Activity] ");
       const displayBody = isActivity ? rawBody.slice("[Activity] ".length) : rawBody;
+      const parsed = isActivity ? { textBody: displayBody, attachments: [] } : parseTaskUpdateAttachments(displayBody);
+      const attachmentsHtml = parsed.attachments.length
+        ? `<div class="update-posted-attachments">${parsed.attachments.map((att) => {
+            const previewIdx = previewItems.push({ ...att, uploadedByName: update.authorName || "Member" }) - 1;
+            return `
+              <div class="update-posted-attachment">
+                <button type="button" class="update-posted-attachment-name" data-preview-update-idx="${previewIdx}">${escapeHtml(att.fileName)}</button>
+                <div class="update-posted-attachment-actions">
+                  <button type="button" class="attachment-preview-btn" data-preview-update-idx="${previewIdx}">Preview</button>
+                  <a class="attachment-open-btn" href="${escapeHtml(att.downloadUrl)}" target="_blank" rel="noopener noreferrer" title="Open in Google Drive">↗</a>
+                </div>
+              </div>`;
+          }).join("")}</div>`
+        : "";
       return `
       <article class="task-update-item ${isActivity ? "is-activity-entry" : ""}">
         <span class="task-update-avatar">${isActivity ? "⚡" : escapeHtml(initialsFor(update.authorName || "User"))}</span>
-        <div><header><strong>${escapeHtml(update.authorName || "Unknown user")}</strong>${isActivity ? '<span class="activity-pill">Activity</span>' : ""}<time>${escapeHtml(formatUpdateTime(update.createdAt))}</time></header><p>${isActivity ? escapeHtml(displayBody) : formatRichText(displayBody)}</p></div>
+        <div><header><strong>${escapeHtml(update.authorName || "Unknown user")}</strong>${isActivity ? '<span class="activity-pill">Activity</span>' : ""}<time>${escapeHtml(formatUpdateTime(update.createdAt))}</time></header>${parsed.textBody ? `<p>${isActivity ? escapeHtml(parsed.textBody) : formatRichText(parsed.textBody)}</p>` : ""}${attachmentsHtml}</div>
       </article>`;
     }).join("");
+    container.querySelectorAll("[data-preview-update-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = previewItems[Number(btn.dataset.previewUpdateIdx)];
+        if (item) openAttachmentPreview(item);
+      });
+    });
   }
 
   async function postTaskUpdate(task, form) {
     if (form.dataset.posting === "true") return;
-    const body = String(new FormData(form).get("body") || "").trim();
+    const rawBody = String(new FormData(form).get("body") || "").trim();
     const error = document.getElementById("taskUpdateError");
     const button = form.querySelector("button[type=submit]");
     const currentUser = appState.user;
@@ -4101,12 +4173,18 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       if (error) error.textContent = "Your session has expired. Please sign in again.";
       return;
     }
-    if (!body) {
-      if (error) error.textContent = "Write an update before posting.";
+    if (form.dataset.uploadingAttachment === "true") {
+      if (error) error.textContent = "Please wait for the file upload to finish.";
       return;
     }
+    if (!rawBody && !pendingUpdateAttachments.length) {
+      if (error) error.textContent = "Write an update or attach a file before posting.";
+      return;
+    }
+    const attachmentLines = pendingUpdateAttachments.map((att) => `Attachment (${att.fileName}): ${att.downloadUrl}`);
+    const body = [rawBody, ...attachmentLines].filter(Boolean).join("\n\n");
     if (body.length > 2000) {
-      if (error) error.textContent = "Update must be 2000 characters or fewer.";
+      if (error) error.textContent = "Update and attachment links must be 2000 characters or fewer.";
       return;
     }
     if (!canPostTaskUpdates()) {
@@ -4139,6 +4217,8 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
         authorName: safeAuthorName,
         createdAt: new Date()
       }]);
+      pendingUpdateAttachments = [];
+      renderPendingUpdateAttachments();
       form.reset();
     } catch (postError) {
       console.error("Could not post task update", postError);
@@ -4930,6 +5010,8 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       appState.adminProjects.filter((project) => project.archived !== true)
         .sort((a, b) => a.name.localeCompare(b.name))
         .forEach((project) => els.adminAccessProjectSelect.add(new Option(project.name, project.id)));
+      els.adminAccessProjectSelect.value = appState.activeProjectId;
+      void renderAdminProjectRole();
 
       els.adminUserList.replaceChildren();
       if (!users.length) {
@@ -5034,6 +5116,37 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     }
   }
 
+  let adminProjectRoleRequest = 0;
+
+  async function renderAdminProjectRole() {
+    const request = ++adminProjectRoleRequest;
+    const status = document.getElementById("adminProjectRoleStatus");
+    const uid = els.adminAccessUserSelect.value;
+    const projectId = els.adminAccessProjectSelect.value;
+    if (!appState.isAdmin || !uid || !projectId) {
+      status.textContent = "Choose a user and project to see their project membership.";
+      return;
+    }
+    status.textContent = "Checking project membership…";
+    try {
+      const [member, revocation] = await Promise.all([
+        getDoc(doc(db, "plannerProjects", projectId, "members", uid)),
+        getDoc(doc(db, "plannerProjects", projectId, "accessRevocations", uid))
+      ]);
+      if (request !== adminProjectRoleRequest) return;
+      const role = member.data()?.role;
+      const roleLabels = { owner: "Owner", editor: "Editor", viewer: "Viewer" };
+      const roleLabel = Object.hasOwn(roleLabels, role) ? roleLabels[role] : "";
+      status.textContent = revocation.exists()
+        ? "Project access has been revoked for this user."
+        : roleLabel ? `Current project membership: ${roleLabel}` : "No project membership is assigned.";
+    } catch (error) {
+      if (request !== adminProjectRoleRequest) return;
+      console.error("Could not read project membership", error);
+      status.textContent = "Could not load the current project membership.";
+    }
+  }
+
   async function manageProjectAccess(event) {
     event.preventDefault();
     if (!appState.isAdmin) return;
@@ -5041,8 +5154,13 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     const uid = String(form.get("uid") || "");
     const projectId = String(form.get("projectId") || "");
     const action = event.submitter?.dataset.accessAction || "revoke";
+    const role = form.get("projectRole");
     if (!uid || !projectId) {
       els.adminUsersError.textContent = "Choose both a user and a project.";
+      return;
+    }
+    if (action === "grant" && role !== "viewer" && role !== "editor") {
+      els.adminUsersError.textContent = "Choose Viewer or Editor for project access.";
       return;
     }
     try {
@@ -5062,15 +5180,15 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
           batch.set(memberRef, {
             uid,
             displayName: user?.displayName || user?.email || "Unnamed user",
-            role: "viewer",
+            role,
             addedAt: serverTimestamp()
           });
-          batch.set(pointerRef, { role: "viewer", addedAt: serverTimestamp() });
+          batch.set(pointerRef, { role, addedAt: serverTimestamp() });
         }
         batch.delete(revocationRef);
         els.adminUsersError.textContent = isProjectOwner
           ? "Project owner access restored for the selected user."
-          : "Project access granted as Viewer for the selected user.";
+          : `Project access granted as ${role === "editor" ? "Editor" : "Viewer"} for the selected user.`;
       } else {
         if (!isProjectOwner) {
           batch.delete(memberRef);
@@ -5084,7 +5202,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
         els.adminUsersError.textContent = "Project access revoked for the selected user.";
       }
       await batch.commit();
-      els.adminProjectAccessForm.reset();
+      void renderAdminProjectRole();
     } catch (error) {
       console.error(`Could not ${action} project access`, error);
       els.adminUsersError.textContent = `Could not ${action} project access.`;
@@ -5260,7 +5378,6 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
       if (prefs.sortBy) appState.sortBy = prefs.sortBy;
       if (typeof prefs.activeProjectId === "string") appState.activeProjectId = prefs.activeProjectId;
       if (prefs.activeView) appState.activeView = prefs.activeView;
-      if (typeof prefs.sidebarCollapsed === "boolean") appState.sidebarCollapsed = prefs.sidebarCollapsed;
       if (prefs.calendarMonth) appState.calendarMonth = prefs.calendarMonth;
 
       if (prefs.wipLimits) {
@@ -5283,7 +5400,6 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
           wipLimits: appState.wipLimits,
           activeProjectId: appState.activeProjectId,
           activeView: appState.activeView,
-          sidebarCollapsed: appState.sidebarCollapsed,
           calendarMonth: appState.calendarMonth
         })
       );

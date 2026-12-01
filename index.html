@@ -22,114 +22,122 @@
 </head>
 <body>
   <a class="skip-link" href="#boardView">Skip to planner content</a>
-  <div class="app-shell sidebar-collapsed">
-    <aside class="sidebar" aria-label="Planner navigation and controls">
-      <button id="sidebarToggleBtn" class="sidebar-toggle" type="button" aria-label="Expand sidebar" aria-expanded="false">☰</button>
-      <nav class="sidebar-shortcuts" aria-label="Collapsed sidebar">
-        <button type="button" data-sidebar-expand title="Show filters" aria-label="Show filters">⌕</button>
-        <button type="button" data-sidebar-expand title="Show board controls" aria-label="Show board controls">☷</button>
-        <button type="button" id="sidebarStoriesBtn" class="sidebar-story-shortcut" title="Open User Stories" aria-label="Open User Stories">Stories</button>
-      </nav>
-      <div class="brand-block">
-        <p class="brand-kicker">Portfolio View</p>
-        <h1>Arcflow</h1>
-        <p class="brand-subtitle">Plan with clarity</p>
-      </div>
-
-      <section class="filter-panel">
-        <div class="filter-panel-heading">
-          <h2>Filters</h2>
-          <button id="resetFiltersBtn" class="reset-filters-btn" type="button" title="Reset all filters" aria-label="Reset all filters">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3.5 11a8.5 8.5 0 1 1 2.2 6.8"/><path d="M3.5 4.8V11h6.2"/>
-            </svg>
-          </button>
-        </div>
-        <label for="piFilter">PI</label>
-        <select id="piFilter" class="filter-select">
-          <option value="all">All PI</option>
-        </select>
-
-        <details class="advanced-filter-details">
-          <summary>More filters <span>＋</span></summary>
-          <div class="advanced-filter-fields">
-            <label for="sprintFilter">Sprint</label>
-            <select id="sprintFilter" class="filter-select">
-              <option value="all">All Sprints</option>
-            </select>
-            <label for="featureFilter">Feature</label>
-            <select id="featureFilter" class="filter-select">
-              <option value="all">All Features</option>
-            </select>
-            <label for="assigneeFilter">Assignee</label>
-            <select id="assigneeFilter" class="filter-select">
-              <option value="all">All Assignees</option>
-            </select>
-            <label for="statusFilter">Status</label>
-            <select id="statusFilter" class="filter-select">
-              <option value="all">All statuses</option>
-              <option value="todo">To Do</option>
-              <option value="inprogress">In Progress</option>
-              <option value="done">Done</option>
-            </select>
-          </div>
-        </details>
-      </section>
-
-      <section class="controls-panel">
-        <h2>Board Controls</h2>
-        <label for="sortBy">Sort Cards</label>
-        <select id="sortBy" class="filter-select">
-          <option value="default">Default Order</option>
-          <option value="dueDate">Due Date</option>
-          <option value="priority">Priority</option>
-          <option value="assignee">Assignee</option>
-          <option value="task">Task Name</option>
-        </select>
-
-        <p class="control-subhead">WIP Limits</p>
-        <div class="wip-grid">
-          <label for="todoLimit">To Do</label>
-          <input id="todoLimit" type="number" min="0" class="wip-input" placeholder="No limit">
-
-          <label for="inprogressLimit">In Progress</label>
-          <input id="inprogressLimit" type="number" min="0" class="wip-input" placeholder="No limit">
-
-          <label for="doneLimit">Done</label>
-          <input id="doneLimit" type="number" min="0" class="wip-input" placeholder="No limit">
-        </div>
-      </section>
-    </aside>
-
-    <button id="mobileNavToggle" class="mobile-nav-toggle" type="button" aria-label="Open navigation and filters" aria-expanded="false">☰</button>
+  <div class="app-shell">
     <div class="workspace">
       <header class="topbar">
-        <button id="topbarOverviewBtn" class="topbar-identity" type="button" aria-label="Open Arcflow overview"><span class="topbar-label">Portfolio view</span><strong class="topbar-product-name">Arcflow</strong><span class="topbar-tagline">Plan with clarity</span><span id="currentUserName" class="user-name topbar-user-context"></span></button>
-        <label class="search-wrap" for="searchInput">
-          <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-          <input id="searchInput" type="search" placeholder="Search tasks, stories, people..." autocomplete="off">
-          <button id="commandPaletteBtn" class="command-kbd-btn" type="button" title="Quick jump (Ctrl+K)" aria-label="Open command palette">Ctrl+K</button>
-        </label>
+        <div class="topbar-top-row">
+          <button id="topbarOverviewBtn" class="topbar-identity" type="button" aria-label="Open Arcflow overview"><span class="topbar-label">Portfolio view</span><strong class="topbar-product-name">Arcflow</strong><span class="topbar-tagline">Plan with clarity</span><span id="currentUserName" class="user-name topbar-user-context"></span></button>
+          <label class="search-wrap" for="searchInput">
+            <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+            <input id="searchInput" type="search" placeholder="Search tasks, stories, people..." autocomplete="off">
+            <button id="commandPaletteBtn" class="command-kbd-btn" type="button" title="Quick jump (Ctrl+K)" aria-label="Open command palette">Ctrl+K</button>
+          </label>
 
-        <div class="topbar-right">
-          <div class="topbar-project-control"><label for="projectSelect">Project</label><select id="projectSelect" class="project-select" aria-label="Select project">
-              <option value="default">Default Project</option>
-            </select></div>
-          <div class="topbar-actions">
-            <button id="newProjectBtn" class="secondary-action" type="button">+ Project</button>
-            <button id="editProjectBtn" class="secondary-action is-hidden" type="button">Project Details</button>
-            <button id="archiveProjectBtn" class="danger-action is-hidden" type="button">Archive Project</button>
-            <button id="membersBtn" class="secondary-action is-hidden" type="button">Members</button>
-            <button id="adminUsersBtn" class="secondary-action is-hidden" type="button">User Access</button>
-            <button id="newTaskBtn" class="new-task-btn" type="button">+ New Task</button>
-            <div class="account-menu-wrap">
-              <button id="accountMenuBtn" class="account-avatar" type="button" aria-label="Open account menu" aria-expanded="false">--</button>
-              <div id="accountMenu" class="account-menu is-hidden" role="menu">
-                <button id="settingsBtn" type="button" role="menuitem">Settings</button>
-                <button id="logoutBtn" type="button" role="menuitem">Logout</button>
+          <div class="topbar-right">
+            <div class="topbar-project-control"><label for="projectSelect">Project</label><select id="projectSelect" class="project-select" aria-label="Select project">
+                <option value="default">Default Project</option>
+              </select></div>
+            <div class="topbar-actions">
+              <button id="newProjectBtn" class="secondary-action" type="button">+ Project</button>
+              <button id="editProjectBtn" class="secondary-action is-hidden" type="button">Project Details</button>
+              <button id="archiveProjectBtn" class="danger-action is-hidden" type="button">Archive Project</button>
+              <button id="membersBtn" class="secondary-action is-hidden" type="button">Members</button>
+              <button id="adminUsersBtn" class="secondary-action is-hidden" type="button">User Access</button>
+              <button id="newTaskBtn" class="new-task-btn" type="button">+ New Task</button>
+              <div class="account-menu-wrap">
+                <button id="accountMenuBtn" class="account-avatar" type="button" aria-label="Open account menu" aria-expanded="false">--</button>
+                <div id="accountMenu" class="account-menu is-hidden" role="menu">
+                  <button id="settingsBtn" type="button" role="menuitem">Settings</button>
+                  <button id="logoutBtn" type="button" role="menuitem">Logout</button>
+                </div>
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="topbar-filter-row">
+          <section id="quickFilterBar" class="quick-filter-bar" aria-label="Quick filters">
+            <div class="quick-filter-chips">
+              <button type="button" class="quick-chip" data-quick-filter="mine" aria-pressed="false">My Tasks</button>
+              <button type="button" class="quick-chip" data-quick-filter="overdue" aria-pressed="false">Overdue</button>
+              <button type="button" class="quick-chip" data-quick-filter="unassigned" aria-pressed="false">Unassigned</button>
+              <button type="button" class="quick-chip" data-quick-filter="high" aria-pressed="false">High Priority</button>
+              <button type="button" class="quick-chip" data-quick-filter="active" aria-pressed="false">Active Only</button>
+              <select id="priorityFilter" class="quick-priority-select" aria-label="Filter by priority">
+                <option value="all">All Priorities</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+                <option value="none">No Priority</option>
+              </select>
+            </div>
+            <div class="workspace-filter-controls">
+              <label class="compact-filter-select" for="piFilter">
+                <span>PI</span>
+                <select id="piFilter" class="filter-select">
+                  <option value="all">All PI</option>
+                </select>
+              </label>
+
+              <details class="compact-filter-menu filter-panel">
+                <summary>More filters <span>＋</span></summary>
+                <div class="advanced-filter-fields">
+                  <label for="sprintFilter">Sprint</label>
+                  <select id="sprintFilter" class="filter-select">
+                    <option value="all">All Sprints</option>
+                  </select>
+                  <label for="featureFilter">Feature</label>
+                  <select id="featureFilter" class="filter-select">
+                    <option value="all">All Features</option>
+                  </select>
+                  <label for="assigneeFilter">Assignee</label>
+                  <select id="assigneeFilter" class="filter-select">
+                    <option value="all">All Assignees</option>
+                  </select>
+                  <label for="statusFilter">Status</label>
+                  <select id="statusFilter" class="filter-select">
+                    <option value="all">All statuses</option>
+                    <option value="todo">To Do</option>
+                    <option value="inprogress">In Progress</option>
+                    <option value="done">Done</option>
+                  </select>
+                </div>
+              </details>
+
+              <details class="compact-filter-menu controls-panel">
+                <summary>Board controls <span>＋</span></summary>
+                <div class="compact-board-fields">
+                  <label for="sortBy">Sort Cards</label>
+                  <select id="sortBy" class="filter-select">
+                    <option value="default">Default Order</option>
+                    <option value="dueDate">Due Date</option>
+                    <option value="priority">Priority</option>
+                    <option value="assignee">Assignee</option>
+                    <option value="task">Task Name</option>
+                  </select>
+
+                  <p class="control-subhead">WIP Limits</p>
+                  <div class="wip-grid">
+                    <label for="todoLimit">To Do</label>
+                    <input id="todoLimit" type="number" min="0" class="wip-input" placeholder="No limit">
+
+                    <label for="inprogressLimit">In Progress</label>
+                    <input id="inprogressLimit" type="number" min="0" class="wip-input" placeholder="No limit">
+
+                    <label for="doneLimit">Done</label>
+                    <input id="doneLimit" type="number" min="0" class="wip-input" placeholder="No limit">
+                  </div>
+                </div>
+              </details>
+
+              <button id="resetFiltersBtn" class="reset-filters-btn compact-reset-filters" type="button" title="Reset all filters" aria-label="Reset all filters">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3.5 11a8.5 8.5 0 1 1 2.2 6.8"/><path d="M3.5 4.8V11h6.2"/>
+                </svg>
+              </button>
+            </div>
+            <div id="activeFilterPills" class="active-filter-pills" aria-live="polite"></div>
+          </section>
         </div>
       </header>
 
@@ -146,23 +154,6 @@
         <button id="profileViewBtn" class="view-btn is-hidden" type="button">Profile</button>
       </nav>
 
-      <section id="quickFilterBar" class="quick-filter-bar" aria-label="Quick filters">
-        <div class="quick-filter-chips">
-          <button type="button" class="quick-chip" data-quick-filter="mine" aria-pressed="false">My Tasks</button>
-          <button type="button" class="quick-chip" data-quick-filter="overdue" aria-pressed="false">Overdue</button>
-          <button type="button" class="quick-chip" data-quick-filter="unassigned" aria-pressed="false">Unassigned</button>
-          <button type="button" class="quick-chip" data-quick-filter="high" aria-pressed="false">High Priority</button>
-          <button type="button" class="quick-chip" data-quick-filter="active" aria-pressed="false">Active Only</button>
-          <select id="priorityFilter" class="quick-priority-select" aria-label="Filter by priority">
-            <option value="all">All Priorities</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-            <option value="none">No Priority</option>
-          </select>
-        </div>
-        <div id="activeFilterPills" class="active-filter-pills" aria-live="polite"></div>
-      </section>
 
 
       <section id="dashboardView" aria-label="Dashboard overview">
@@ -595,21 +586,25 @@
     <section class="modal-card task-editor admin-users-editor">
       <button id="closeAdminUsers" class="modal-close" type="button" aria-label="Close">&times;</button>
       <h2 id="adminUsersTitle">User access</h2>
-      <p class="task-editor-subtitle">Invite a user to register and set their own password. Admins can access every project.</p>
-      <form id="adminInviteForm" class="task-form-grid" novalidate>
-        <label>First Name<input name="firstName" required maxlength="80" autocomplete="given-name"></label>
-        <label>Last Name<input name="lastName" maxlength="80" autocomplete="family-name"></label>
-        <label class="task-form-wide">Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-        <label>Role<select name="role"><option value="normal">Normal</option><option value="admin">Admin</option></select></label>
-        <div class="member-submit-wrap"><button id="saveAdminInviteBtn" class="save-task-btn" type="submit">Create invitation</button></div>
-      </form>
+      <p class="task-editor-subtitle">Manage access to individual projects and invite users to Arcflow.</p>
       <form id="adminProjectAccessForm" class="task-form-grid admin-project-access" novalidate>
         <h3 class="task-form-wide">Project access</h3>
+        <small class="task-form-wide">Viewers can read project work. Editors can also make changes.</small>
         <label>User<select id="adminAccessUserSelect" name="uid" required><option value="">Choose a user</option></select></label>
         <label>Project<select id="adminAccessProjectSelect" name="projectId" required><option value="">Choose a project</option></select></label>
+        <label>Project role to assign<select name="projectRole"><option value="">Choose a role</option><option value="viewer">Viewer</option><option value="editor">Editor</option></select></label>
+        <p id="adminProjectRoleStatus" class="task-form-wide" aria-live="polite">Choose a user and project to see their project membership.</p>
         <div class="member-submit-wrap"><button class="save-task-btn" type="submit" data-access-action="grant">Grant access</button><button class="danger-action" type="submit" data-access-action="revoke">Revoke access</button></div>
       </form>
       <p id="adminUsersError" class="task-editor-error" aria-live="polite"></p>
+      <form id="adminInviteForm" class="task-form-grid admin-project-access" novalidate>
+        <h3 class="task-form-wide">Invite a user to Arcflow</h3>
+        <label>First Name<input name="firstName" required maxlength="80" autocomplete="given-name"></label>
+        <label>Last Name<input name="lastName" maxlength="80" autocomplete="family-name"></label>
+        <label class="task-form-wide">Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <label>App-wide role<select name="role"><option value="normal">Normal</option><option value="admin">Admin</option></select></label>
+        <div class="member-submit-wrap"><button id="saveAdminInviteBtn" class="save-task-btn" type="submit">Create invitation</button></div>
+      </form>
       <div id="adminUserList" class="member-list admin-user-list"></div>
     </section>
   </div>

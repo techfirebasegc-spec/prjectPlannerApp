@@ -185,16 +185,14 @@ test("sprint form supports optional member capacities", () => {
   assert.match(app, /renderSprintMemberCapacityInputs\(s\.memberCapacities \|\| \{\}\)/);
 });
 
-test("an opened mobile drawer restores collapsed sidebar content", () => {
-  assert.match(app, /mobile-sidebar-open/);
-  assert.match(readFileSync(new URL("./style.css", import.meta.url), "utf8"), /\.app-shell\.mobile-sidebar-open\.sidebar-collapsed > \.sidebar \{[\s\S]*background:#102a45;/);
-  assert.match(readFileSync(new URL("./style.css", import.meta.url), "utf8"), /\.app-shell\.mobile-sidebar-open\.sidebar-collapsed > \.sidebar \{[\s\S]*flex-direction:column;/);
-});
-
-test("mobile navigation keeps a hamburger control while open", () => {
-  assert.doesNotMatch(app, /<span>Close<\/span>/);
-  assert.match(app, /els\.mobileNavToggle\.textContent = "☰"/);
-  assert.match(readFileSync(new URL("./style.css", import.meta.url), "utf8"), /mobile-sidebar-open \.mobile-nav-toggle \{[\s\S]*right:calc\(100vw - min\(88vw, 340px\) \+ 12px\)/);
+test("workspace header keeps the relocated filters compact", () => {
+  const css = readFileSync(new URL("./style.css", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /mobileNavToggle/);
+  assert.match(html, /class="compact-filter-select" for="piFilter"/);
+  assert.match(html, /class="compact-filter-menu filter-panel"/);
+  assert.match(html, /class="compact-filter-menu controls-panel"/);
+  assert.match(css, /\.workspace-filter-controls \{[\s\S]*flex-wrap: wrap/);
+  assert.match(css, /\.compact-filter-menu > summary \{/);
 });
 
 test("sprint KPI grid fills the final row on narrower screens", () => {
@@ -240,10 +238,10 @@ test("task modal panels can be resized on desktop without changing mobile stacki
   assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*\.panel-resizer \{ display: none; \}/);
 });
 
-test("filter sidebar starts collapsed and remembers an explicit user choice", () => {
-  assert.match(html, /<div class="app-shell sidebar-collapsed">/);
-  assert.match(html, /aria-label="Expand sidebar" aria-expanded="false"/);
-  assert.match(app, /sidebarCollapsed: true/);
-  assert.match(app, /if \(typeof prefs\.sidebarCollapsed === "boolean"\) appState\.sidebarCollapsed = prefs\.sidebarCollapsed;/);
-  assert.match(app, /sidebarCollapsed: appState\.sidebarCollapsed,/);
+test("workspace header contains the planner filters and board controls", () => {
+  assert.match(html, /<div class="app-shell">/);
+  assert.doesNotMatch(html, /<aside class="sidebar"/);
+  assert.match(html, /<div class="workspace-filter-controls">/);
+  assert.match(html, /class="compact-filter-menu filter-panel"/);
+  assert.match(html, /class="compact-filter-menu controls-panel"/);
 });

@@ -197,6 +197,76 @@ body {
 .knowledge-hero-actions a { border-color: #c6d9e9; color: #285979; background: rgba(255,255,255,.72); }
 .knowledge-hero-actions a:hover { border-color: #9ebfda; background: #fff; color: #1c4f70; }
 
+/* Workspace header: identity and actions above a full-width filter strip. */
+.app-shell .workspace > .topbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 16px clamp(14px, 1.6vw, 26px);
+}
+.topbar .topbar-top-row {
+  display: grid;
+  grid-template-columns: max-content minmax(180px, 1fr) auto;
+  align-items: center;
+  gap: 12px 22px;
+}
+.topbar .topbar-tagline { display: none; }
+.topbar .topbar-top-row .search-wrap {
+  grid-area: auto;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.topbar .topbar-top-row .topbar-right {
+  grid-area: auto;
+  width: auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-left: auto;
+  gap: 12px;
+}
+.topbar .topbar-project-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+}
+.topbar .topbar-filter-row {
+  min-width: 0;
+  border-top: 1px solid rgba(255,255,255,.17);
+  padding-top: 12px;
+}
+.topbar .quick-filter-bar {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.topbar .quick-filter-chips,
+.topbar .workspace-filter-controls { display: contents; }
+.topbar .active-filter-pills { flex-basis: 100%; }
+.topbar .quick-chip,
+.topbar .quick-priority-select,
+.topbar .compact-filter-select,
+.topbar .compact-filter-menu > summary { min-height: 34px; }
+@media (max-width: 1200px) {
+  .topbar .topbar-top-row { grid-template-columns: max-content minmax(0, 1fr); }
+  .topbar .topbar-top-row .topbar-right {
+    grid-column: 1 / -1;
+    margin: 0;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 760px) {
+  .topbar .topbar-top-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .topbar .topbar-top-row .topbar-identity { grid-area: auto; justify-self: start; }
+  .topbar .topbar-top-row .topbar-right { width: 100%; margin: 0; justify-content: flex-start; }
+  .topbar .topbar-top-row .topbar-actions { display: flex; width: auto; flex-wrap: wrap; }
+  .topbar .topbar-top-row .topbar-actions button { flex: 0 0 auto; }
+}
+
 /* Task work log: newest updates remain compact and scroll within their panel. */
 .dashboard-updates-panel { grid-column: 1 / -1; }
 .dashboard-updates-list { display: grid; max-height: 300px; overflow-y: auto; gap: 7px; padding-right: 4px; }
@@ -5220,6 +5290,7 @@ textarea:focus-visible {
 
 /* User Access is a focused management dialog, not a full-width workspace. */
 #adminUsersModal .admin-users-editor {
+  display: block;
   width: min(820px, calc(100vw - 32px));
   max-height: min(86dvh, 760px);
   padding: 24px;
@@ -5243,7 +5314,14 @@ textarea:focus-visible {
 #adminUsersModal .member-submit-wrap button { min-width: 150px; }
 #adminUsersModal .admin-project-access { margin-top: 20px; padding: 18px; border: 1px solid #e5ecf5; border-radius: 12px; background: #fafcff; }
 #adminUsersModal .admin-project-access .member-submit-wrap { grid-column: 1 / -1; }
-#adminUsersModal .admin-user-list { margin-top: 18px; padding-top: 14px; border-top: 1px solid #e7edf4; }
+#adminProjectRoleStatus { margin: 0; color: #244668; font-size: .85rem; font-weight: 700; }
+#adminUsersModal .admin-user-list {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e7edf4;
+  max-height: none;
+  overflow: visible;
+}
 #adminUsersModal .admin-user-row { min-height: 52px; padding: 9px 12px; border: 1px solid #e1e8f1; border-radius: 10px; background: #fff; }
 #adminUsersModal .admin-user-row > span { color: #3d5571; font-size: .77rem; line-height: 1.4; }
 @media (max-width: 640px) {
@@ -5470,6 +5548,90 @@ html[data-initial-view]:not([data-initial-view="dashboard"]) #dashboardView { di
 @media (max-width: 760px) {
   .view-switch { width: calc(100% + 24px); margin: 0 -12px; padding: 5px 12px; border-width: 1px 0; border-radius: 0; scroll-padding-inline: 12px; }
   .view-switch .view-btn { min-height: 40px; padding: 9px 12px; font-size: .75rem; }
+}
+
+/* Filters and board controls live with the quick filters, not in an app sidebar. */
+.app-shell { display: block; }
+.workspace { grid-column: auto; }
+.workspace-filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.compact-filter-select,
+.compact-filter-menu > summary {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border: 1px solid #d5e1f0;
+  border-radius: 999px;
+  color: #496282;
+  background: #fff;
+  font-size: .78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.compact-filter-select { cursor: pointer; }
+.compact-filter-select .filter-select {
+  min-height: 0;
+  padding: 0 18px 0 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.topbar .workspace-filter-controls .compact-filter-menu {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.compact-filter-menu > summary { cursor: pointer; list-style: none; }
+.compact-filter-menu > summary::-webkit-details-marker { display: none; }
+.compact-filter-menu > summary span { color: #4777b7; font-size: 1rem; }
+.compact-filter-menu[open] > summary { border-color: #9ec0ed; color: #1262df; background: #f2f7ff; }
+.compact-filter-menu[open] > summary span { transform: rotate(45deg); }
+.compact-filter-menu > .advanced-filter-fields,
+.compact-filter-menu > .compact-board-fields {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  width: min(340px, calc(100vw - 48px));
+  gap: 7px;
+  padding: 14px;
+  border: 1px solid #c9dcec;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 14px 30px rgba(10, 38, 70, .2);
+}
+.compact-filter-menu > .compact-board-fields { width: min(370px, calc(100vw - 48px)); }
+.compact-filter-menu label,
+.compact-filter-menu .control-subhead { color: #59728d; font-size: .74rem; }
+.compact-filter-menu .filter-select,
+.compact-filter-menu .wip-input {
+  color: #314e69;
+  border-color: #cfdeeb;
+  background: #f8fbfe;
+}
+.compact-filter-menu .filter-select option { color: #314e69; background: #fff; }
+.compact-filter-menu .control-subhead { padding-top: 10px; border-top-color: #dce7f0; }
+.compact-filter-menu .wip-grid { grid-template-columns: minmax(0, 1fr); }
+.compact-reset-filters { width: 34px; height: 34px; flex-basis: 34px; border-radius: 50%; }
+@media (max-width: 760px) {
+  .compact-filter-menu > .advanced-filter-fields,
+  .compact-filter-menu > .compact-board-fields { position: fixed; top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; max-height: min(70vh, 500px); overflow-y: auto; }
 }
 
 /* Final Knowledge Center surface: a light gradient with matched dark text. */
