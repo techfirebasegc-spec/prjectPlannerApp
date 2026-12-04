@@ -52,7 +52,7 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     wipLimits: { todo: null, inprogress: null, done: null },
     dragTaskId: null,
     hierarchy: {},
-    charts: { burndown: null, velocity: null, dashboardBurndown: null, dashboardVelocity: null },
+    charts: { burndown: null, velocity: null, dashboardBurndown: null, dashboardVelocity: null, sprintBurndown: null },
     user: null,
     unsubscribeTasks: null,
     unsubscribeTaskUpdatesFeed: null,
@@ -3189,6 +3189,10 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     const board = els.sprintExecutionBoard, summary = els.sprintBurndownSummary, chart = els.sprintBurndownChart;
     if (!board || !summary || !chart) return;
     if (selected === "all") {
+      if (appState.charts.sprintBurndown) {
+        appState.charts.sprintBurndown.destroy();
+        appState.charts.sprintBurndown = null;
+      }
       board.innerHTML = '<div class="planning-empty execution-empty">Choose a specific sprint above to manage execution.</div>';
       summary.innerHTML = '<div class="execution-summary-item"><span>Selected sprint</span><strong>All sprint work</strong></div>';
       chart.innerHTML = '<div class="execution-chart-empty">Select one sprint to view its planned burndown.</div>';
@@ -3213,20 +3217,45 @@ import { buildSprintCatalog, normalizeSprintDate, taskBelongsToSprint } from "./
     const remaining = sprintTasks.filter((task) => taskStatus(task) !== "done").reduce((sum, task) => sum + points(task), 0);
     const completed = total - remaining, capacity = Math.max(0, Number(sprintMetadata?.capacity) || 0);
     summary.innerHTML = [["Remaining",remaining+" pts",total?Math.round(remaining/total*100)+"% of committed effort":"No estimates available"],["Completed",completed+" pts",sprintTasks.filter((task)=>taskStatus(task)==="done").length+" of "+sprintTasks.length+" tasks"],["Capacity",capacity?capacity+" pts":"Not set",capacity&&total>capacity?(total-capacity)+" pts over capacity":"Configured sprint capacity"]].map(([label,value,note])=>'<div class="execution-summary-item"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong><small>'+escapeHtml(note)+'</small></div>').join("");
+    if (appState.charts.sprintBurndown) {
+      appState.charts.sprintBurndown.destroy();
+      appState.charts.sprintBurndown = null;
+    }
     const day = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value||"")) ? new Date(value+"T12:00:00") : null;
     const start = day(sprintMetadata?.startDate), end = day(sprintMetadata?.endDate);
     if (!start || !end || end < start) { chart.innerHTML='<div class="execution-chart-empty">Add valid sprint start and end dates to calculate the planned trajectory.</div>'; return; }
-    const days=Math.max(1,Math.round((end-start)/86400000)),w=520,h=210,l=42,r=12,t=16,b=30,max=Math.max(total,remaining,1);
-    const x=(d)=>l+(w-l-r)*d/days,y=(v)=>t+(h-t-b)*(1-v/max);
-    const ideal=Array.from({length:days+1},(_,d)=>x(d).toFixed(1)+","+y(total*(1-d/days)).toFixed(1)).join(" ");
-    const today=new Date();today.setHours(12,0,0,0);const elapsed=Math.max(0,Math.min(days,Math.round((today-start)/86400000)));
-    const history = (appState.sprintSnapshots?.[sprintMetadata?.id] || []).filter((item) => item.date >= sprintMetadata.startDate && item.date <= sprintMetadata.endDate);
-    const actualPoints = history.map((item) => {
-      const dayIndex = Math.max(0, Math.min(days, Math.round((new Date(item.date + "T12:00:00") - start) / 86400000)));
-      return x(dayIndex).toFixed(1) + "," + y(Math.max(0, Number(item.remainingPoints) || 0)).toFixed(1);
-    }).join(" ");
-    chart.innerHTML='<svg viewBox="0 0 '+w+' '+h+'" class="execution-burndown-svg" aria-hidden="true"><line x1="'+l+'" y1="'+(h-b)+'" x2="'+(w-r)+'" y2="'+(h-b)+'" class="execution-axis"/>'+[0,.5,1].map(v=>'<line x1="'+l+'" y1="'+y(max*v)+'" x2="'+(w-r)+'" y2="'+y(max*v)+'" class="execution-gridline"/><text x="'+(l-7)+'" y="'+(y(max*v)+4)+'" text-anchor="end" class="execution-chart-label">'+Math.round(max*v)+'</text>').join("")+'<polyline points="'+ideal+'" class="execution-planned-line"/>'+(actualPoints ? '<polyline points="'+actualPoints+'" class="execution-actual-line"/>' : '')+'<circle cx="'+x(elapsed)+'" cy="'+y(remaining)+'" r="5" class="execution-current-point"/></svg><div class="execution-chart-legend"><span><i class="execution-line-key"></i>Ideal pace</span>'+(actualPoints ? '<span><i class="execution-actual-key"></i>Daily recorded actuals</span>' : '')+'<span><i class="execution-point-key"></i>Current remaining: '+remaining+' pts</span></div>';
-    if(els.sprintBurndownNote) { const delta=remaining-total*(1-elapsed/days); els.sprintBurndownNote.textContent=(delta>0.5?"Current remaining effort is "+Math.round(delta)+" points above ideal pace. ":delta<-.5?"Current remaining effort is "+Math.round(-delta)+" points ahead of ideal pace. ":"Current remaining effort is close to ideal pace. ")+(history.length ? history.length+" daily snapshot(s) are plotted; snapshots are captured while the planner is open and data refreshes." : "Daily actuals appear after the planner records its first daily snapshot."); }
+    const dates = getDateRange(start, end);
+    const labels = dates.map((date) => `${date.getDate()}/${date.getMonth() + 1}`);
+    const ideal = labels.map((_, index) => labels.length === 1 ? 0 : Number((total - (total * index) / (labels.length - 1)).toFixed(2)));
+    const snapshots = (appState.sprintSnapshots?.[sprintMetadata?.id] || []).filter((item) => item.date >= sprintMetadata.startDate && item.date <= sprintMetadata.endDate);
+    const snapshotByDate = new Map(snapshots.map((item) => [String(item.date || ""), Math.max(0, Number(item.remainingPoints) || 0)]));
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const hasHistory = snapshots.length > 0;
+    const actualSeries = hasHistory
+      ? dates.map((date) => {
+          const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+          if (snapshotByDate.has(iso)) return snapshotByDate.get(iso);
+          if (iso === todayIso) return remaining;
+          return null;
+        })
+      : labels.map(() => remaining);
+    if (typeof window.Chart === "undefined") {
+      chart.innerHTML = '<div class="execution-chart-empty">Burndown chart is unavailable because the chart library did not load.</div>';
+      return;
+    }
+    chart.innerHTML = '<canvas aria-label="Sprint burndown chart"></canvas>';
+    appState.charts.sprintBurndown = new window.Chart(chart.querySelector("canvas"), {
+      type: "line",
+      data: { labels, datasets: [
+        { label: "Ideal Remaining", data: ideal, borderColor: "#8aa2bf", borderDash: [6, 4], tension: 0.2 },
+        { label: hasHistory ? "Actual Remaining" : "Current Remaining (snapshot)", data: actualSeries, borderColor: "#0f5bd8", backgroundColor: "rgba(15, 91, 216, 0.08)", fill: false, spanGaps: true, tension: 0.15 }
+      ]},
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: "Story Points" } } } }
+    });
+    if (els.sprintBurndownNote) els.sprintBurndownNote.textContent = hasHistory
+      ? `${snapshots.length} daily snapshot(s) are plotted; the chart also shows the current filtered remaining effort.`
+      : "Current filtered remaining effort is shown until daily snapshots are available.";
     try { loadSprintSnapshots(sprintMetadata?.id); }
     catch (error) { console.error("Could not start loading sprint history", error); }
   }

@@ -208,10 +208,19 @@ test("Sprint Planning initially selects the active dated Sprint for burndown", (
 });
 
 test("burndown renders before attempting the optional snapshot read", () => {
-  const chartMarkup = app.indexOf("chart.innerHTML='<svg viewBox");
+  const chartMarkup = app.indexOf("chart.innerHTML = '<canvas aria-label=\"Sprint burndown chart\"></canvas>';");
   const snapshotLoad = app.indexOf("try { loadSprintSnapshots(sprintMetadata?.id); }");
   assert.ok(chartMarkup >= 0 && snapshotLoad > chartMarkup);
   assert.match(app, /appState\.sprintSnapshots\?\.\[sprintMetadata\?\.id\]/);
+});
+
+test("Sprint burndown uses the Overview Chart.js presentation and filtered sprint tasks", () => {
+  const execution = app.slice(app.indexOf("function renderSprintExecution("), app.indexOf("function renderSprintPlanning("));
+  assert.match(execution, /appState\.charts\.sprintBurndown/);
+  assert.match(execution, /new window\.Chart\(chart\.querySelector\("canvas"\)/);
+  assert.match(execution, /const total = sprintTasks\.reduce/);
+  assert.match(execution, /const remaining = sprintTasks\.filter/);
+  assert.doesNotMatch(execution, /const burndownTasks/);
 });
 
 test("Sprint Execution DOM elements are registered before rendering", () => {
